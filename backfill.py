@@ -14,7 +14,6 @@ import math
 import statistics
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -31,13 +30,22 @@ def limits(y):
     return round(math.floor(a / tick(a) + 1e-6) * tick(a), 2), round(math.ceil(b / tick(b) - 1e-6) * tick(b), 2)
 
 
+YUA = {"User-Agent": "Mozilla/5.0"}   # 和 tw-margin-report 每天存 5 分 K 的 k5daily.py 相同
+blocked = 0
+
+
 def yahoo(code, mkt, interval, start, end):
     """回傳 [(日期, HH:MM, 開, 高, 低, 收, 股數)]"""
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{'TW' if mkt == '市' else 'TWO'}"
-    for i in range(4):
+    global blocked
+    for i in range(3):
+        if blocked >= 4:
+            raise SystemExit("Yahoo 連續回覆 429（請求太多），先停止，不再重試")
         try:
-            r = requests.get(url, headers=R.UA, timeout=30,
+            time.sleep(0.4)
+            r = requests.get(url, headers=YUA, timeout=30,
                              params={"interval": interval, "period1": int(start.timestamp()), "period2": int(end.timestamp())})
+            blocked = blocked + 1 if r.status_code == 429 else 0
             r.raise_for_status()
             res = r.json()["chart"]["result"][0]
             q, out = res["indicators"]["quote"][0], []
@@ -50,7 +58,7 @@ def yahoo(code, mkt, interval, start, end):
             return out
         except Exception as e:  # noqa: BLE001
             print(code, interval, i, e, flush=True)
-            time.sleep(4 * (i + 1))
+            time.sleep(10 * (i + 1))
     return []
 
 
@@ -77,8 +85,7 @@ def main():
         m5 = yahoo(s["code"], s["mkt"], "5m", t0 - dt.timedelta(days=32), t0)
         return [x for x in m1 if x[0] == day.isoformat()], m5
 
-    with ThreadPoolExecutor(3) as ex:
-        got = list(ex.map(grab, stocks))
+    got = [grab(s) for s in stocks]
 
     # 收盤撮合大約占全天多少：用 Yahoo 有給 09:00 成交量的股票估
     share = []
