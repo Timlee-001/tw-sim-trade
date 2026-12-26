@@ -240,7 +240,8 @@ body{padding-bottom:128px}
     <li>手續費 0.1425%（每筆最少 20 元）。證交稅：當沖賣出 0.15%；收盤時沒賣掉的多單，預估損益用一般賣出 0.3% 計算。</li>
     <li>可以先賣後買（放空當沖）。可用資金＝帳戶淨值減掉持倉市值，放空也要占用同樣的資金。</li>
     <li>播放時，一分鐘內的價格照「開盤 → 最高或最低 → 另一端 → 收盤」的順序移動；K 棒上漲時先走最低再走最高，下跌時相反。</li>
-    <li>五檔是記錄當時每分鐘最後一刻的委買委賣，播放到下一分鐘才更新。</li>
+    <li>五檔是記錄當時每分鐘最後一刻的委買委賣，播放到下一分鐘才更新。事後補的日期沒有五檔。</li>
+    <li>盤勢日期最多保留最近 20 個交易日，更早的會從網頁移除；練習紀錄不受影響。</li>
     <li>練習紀錄存在雲端，同一個帳號換電腦或手機也看得到。</li>
   </ul>
 </details>
@@ -575,6 +576,7 @@ function syncControls() {
   for (const id of ['viewSeg', 'sideSeg', 'typeSeg', 'listSeg']) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === {viewSeg: S.view, sideSeg: S.side, typeSeg: S.type, listSeg: listF}[id]));
   for (const id of ['barBuy', 'barSell']) $(id).setAttribute('aria-disabled', String(S.pos >= NMIN));
   $('priceRow').hidden = S.type !== 'L';
+  $('useBid').hidden = $('useAsk').hidden = !!day?.nobook;
   $('btnReveal').hidden = !S.hide || S.revealed;
   $('hideName').checked = S.hide;
 }
@@ -593,12 +595,16 @@ function render() {
     `<span>開盤 ${sh[0] ? fmt(sh[0][1]) : '—'}</span><span>最高 ${fmt(hi)}</span><span>最低 ${fmt(lo)}</span>` +
     `<span>昨收 ${fmt(y)}</span><span>漲停 ${fmt(stk.u)}</span><span>跌停 ${fmt(stk.w)}</span><span>累計量 ${vol.toLocaleString('zh-TW')} 張</span>` +
     (hidden() ? '' : `<span>${esc(stk.mkt === '櫃' ? '上櫃' : '上市')}・${esc((stk.src || []).join('、'))}</span>`);
-  $('cnote').textContent = (day.sample ? '範例資料：價格和成交量是程式產生的，只供試用。' : `資料：證交所基本市況報導網站，每 10 秒抓一次合成 1 分 K。`) +
+  $('cnote').textContent = (day.sample ? '範例資料：價格和成交量是程式產生的，只供試用。' : day.backfill ? day.note + (stk.miss >= 3 ? ` 這一檔 Yahoo 還缺約 ${Number(stk.miss)}% 的成交量，沒有補上。` : '') : `資料：證交所基本市況報導網站，每 10 秒抓一次合成 1 分 K。`) +
     (S.pos === 0 ? ' 按「播放」從 09:00 開始。' : '');
   renderBook(P); renderOrders(P); draw();
 }
 function renderBook(P) {
   const q = bookNow(), i = Math.floor(S.pos);
+  if (day.nobook) {
+    $('bookTime').textContent = '這一天沒有五檔資料';
+    setHTML($('book'), '<tr><td class="empty" style="text-align:left">這一天是事後補的資料，五檔只有盤中當下抓得到，所以這裡是空的。市價單照常可以用；要掛限價單，請在下面「下單」選「限價」自己輸入價格。</td></tr>'); return;
+  }
   $('bookTime').textContent = q ? `${MINS[Math.min(i, NMIN) - 1]} 那一分鐘最後一刻` : '第一分鐘結束後出現';
   if (!q) { setHTML($('book'), '<tr><td class="empty">還沒開盤</td></tr>'); return; }
   const bp = q.slice(0, 5), bv = q.slice(5, 10), ap = q.slice(10, 15), av = q.slice(15, 20);

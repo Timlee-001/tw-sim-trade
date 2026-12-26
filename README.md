@@ -20,3 +20,9 @@
 ## 練習網頁
 
 `page/index.html` 是 Claude 網頁「盤勢重播練習」的程式（備份）。網頁只能讀自己的檔案，所以每天的 `data/YYYYMMDD.json` 和 `data/index.json` 要另外放進網頁的 `data/` 資料夾。
+
+- **保留天數：** 網頁的 `data/` 最多留最近 20 個交易日；每次放入新日期時，把更舊的 `YYYYMMDD.json` 從網頁移除，並同步更新網頁的 `data/index.json`。GitHub 這裡的紀錄全部保留，不刪。
+
+## 補過去某一天
+
+`backfill.py`（Actions →「補過去某一天的盤勢」，或把日期寫進 `backfill_trigger/run.txt` 第一行）：給沒有即時記錄的日子用，只能補最近約 30 天。選股、日K、隔日沖標記和每日記錄同一套；1 分 K 來自 Yahoo Finance，開高低收與全天量用證交所、櫃買中心資料核對（結果在 `reports/backfill/`）。五檔事後查不到，檔案標 `nobook: true`。Yahoo 有些分鐘的成交量會變成當天累計量，用同一天的 5 分 K 校正；少算的量補在開盤和收盤，缺太多的標在每檔的 `miss`（占全天 %）。

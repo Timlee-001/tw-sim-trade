@@ -32,6 +32,7 @@ def limits(y):
 
 YUA = {"User-Agent": "Mozilla/5.0"}   # 和 tw-margin-report 每天存 5 分 K 的 k5daily.py 相同
 blocked = 0
+OPEN_CAP = 0.15    # 估算的開盤量最多占全天幾成
 
 
 def yahoo(code, mkt, interval, start, end):
@@ -149,9 +150,12 @@ def main():
             add0, add1 = op, max(0, gap - op)
         else:
             add1 = min(gap, med * total)
-            add0 = gap - add1
+            add0 = min(gap - add1, OPEN_CAP * total)     # 缺太多時不硬塞在開盤，剩下的標成 miss
+        miss = gap - add0 - add1
         first = min(by)      # 開盤那一分鐘：Yahoo 少了 09:00 而且開盤價對不上，就補一根 09:00
         ot = "09:00" if first == "09:00" or by[first][2] != r["o"] else first
+        if vols.get(ot, 0) + add0 < 1:     # 開盤一定有成交，至少算 1 張
+            add0, add1 = 1, max(0, add1 - 1)
         k, last, cum, done = [], y, 0.0, 0
         for t in R.MINUTES:
             x = by.get(t)
@@ -168,19 +172,21 @@ def main():
                 last = cl
             else:
                 o = h = l = cl = last
-            k.append([t, o, h, l, cl, iv])
+            # 第一筆成交之前（延後開盤）：沒有價格
+            k.append([t, o, h, l, cl, iv] if t >= ot else [t, None, None, None, None, 0])
         if by.get("09:00") and k[0][1] != r["o"]:
             row["open_fix"] = [k[0][1], r["o"]]
             k[0][1] = r["o"]
             k[0][2], k[0][3] = max(k[0][2], r["o"]), min(k[0][3], r["o"])
-        hi, lo = max(b[2] for b in k), min(b[3] for b in k)
-        row.update(y=y, real=[r["o"], r["h"], r["l"], r["close"], total], got=[k[0][1], hi, lo, k[-1][4], done],
+        kk = [b for b in k if b[1] is not None]
+        hi, lo = max(b[2] for b in kk), min(b[3] for b in kk)
+        row.update(y=y, real=[r["o"], r["h"], r["l"], r["close"], total], got=[kk[0][1], hi, lo, k[-1][4], done],
                    gap=round(gap / total * 100, 1) if total else None, add0=round(add0), add1=round(add1),
-                   op=round(op), ot=ot, ratio=round(max(abs(b[4] / a[4] - 1) for a, b in zip(k, k[1:])) * 100, 2))
+                   op=round(op), ot=ot, miss=round(miss / total * 100, 1), ratio=round(max(abs(b[4] / a[4] - 1) for a, b in zip(kk, kk[1:])) * 100, 2))
         h60 = []
         for d in sorted({x[0] for x in m5} & past):
             h60 += [[d] + b for b in R.hour_bars([[x[1], *x[2:6], round(x[6] / 1000)] for x in m5 if x[0] == d])]
-        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=h60, est=round(gap / total * 100) if total else 0, y=y, u=u, w=w, k=k, q=[])
+        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=h60, miss=round(miss / total * 100), y=y, u=u, w=w, k=k, q=[])
         row["h60"], row["dk"] = len(h60), len(s["dk"])
         out.append(s)
 
