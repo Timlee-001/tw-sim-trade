@@ -39,7 +39,12 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .play{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 0;border-bottom:1px solid var(--line)}
 .clock{font-size:22px;font-weight:700;min-width:96px}
-#seek{flex:1 1 260px;accent-color:var(--blue);height:24px}
+#seek{flex:1 1 260px;height:36px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;touch-action:none;cursor:pointer}
+#seek::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:#D5DDD8}
+#seek::-moz-range-track{height:10px;border-radius:99px;background:#D5DDD8}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-10px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#seek::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#seek:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 20px;padding-top:10px}
 @media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
 .chead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:6px}
@@ -828,11 +833,21 @@ $('speedSeg').addEventListener('click', e => { const b = e.target.closest('butto
 $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.view = b.dataset.v; syncControls(); render(); });
 $('sideSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.side = b.dataset.v; syncControls(); estimate(); });
 $('typeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.type = b.dataset.v; syncControls(); if (S.type === 'L' && !$('inPrice').value) { const p = curPrice() ?? stk.y; if (p) $('inPrice').value = p; } estimate(); });
-$('seek').addEventListener('input', e => {
-  const v = Number(e.target.value);
-  if (v < S.pos && busy()) { e.target.value = Math.floor(S.pos); flash('已經下過單，只能往後跳；要從頭來請按「重新開始」', true); return; }
+// 拖時間桿：拖動中只更新圖和時間（跟著螢幕更新的速度，最多每格畫一次），放開後才更新五檔、損益等
+let seekV = null, seekRaf = 0;
+function seekTo(v, full) {
+  if (v < S.pos && busy()) { $('seek').value = Math.floor(S.pos); flash('已經下過單，只能往後跳；要從頭來請按「重新開始」', true); return; }
   if (v < S.pos) S.pos = v; else setPos(v);
-  syncControls(); render();
+  if (full) { syncControls(); render(); }
+  else { $('clock').textContent = timeStr(S.pos); draw(); }
+}
+$('seek').addEventListener('input', e => {
+  seekV = Number(e.target.value);
+  if (!seekRaf) seekRaf = requestAnimationFrame(() => { seekRaf = 0; if (seekV != null) { const v = seekV; seekV = null; seekTo(v, false); } });
+});
+$('seek').addEventListener('change', e => {
+  if (seekRaf) { cancelAnimationFrame(seekRaf); seekRaf = 0; }
+  seekV = null; seekTo(Number(e.target.value), true);
 });
 $('btnOrder').addEventListener('click', () => placeOrder());
 $('flipBtn').addEventListener('click', () => { const open = $('flipBox').hidden; $('flipBox').hidden = !open; $('flipBtn').setAttribute('aria-expanded', String(open)); $('flipBtn').textContent = `隔日沖 ${(stk.flip || []).length} 個分點 ${open ? '▴' : '▾'}`; });
