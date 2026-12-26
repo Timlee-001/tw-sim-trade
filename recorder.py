@@ -154,6 +154,7 @@ def fetch_day(d, shares=False):
         if STOCK.match(c):
             sign = re.sub(r"<[^>]+>", "", r[F("漲跌(+/-)")] or "").strip()
             out[c] = dict(mkt="市", name=r[1].strip(), close=num(r[F("收盤價")]),
+                          o=num(r[F("開盤價")]), h=num(r[F("最高價")]), l=num(r[F("最低價")]),
                           diff=num(r[F("漲跌價差")]) * (-1 if sign == "-" else 1),
                           vol=num(r[F("成交股數")]) / 1000, lots=sh.get(c))
     ot = o["tables"][0]
@@ -162,23 +163,166 @@ def fetch_day(d, shares=False):
         c = r[0].strip()
         if STOCK.match(c):
             out[c] = dict(mkt="櫃", name=r[1].strip(), close=num(r[G("收盤")]),
+                          o=num(r[G("開盤")]), h=num(r[G("最高")]), l=num(r[G("最低")]),
                           diff=num(str(r[G("漲跌")]).replace(" ", "")),
                           vol=num(r[G("成交股數")]) / 1000, lots=num(r[G("發行股數")]) / 1000)
     return out
 
 
-def history(today, need=11):
-    """today 之前 need 個交易日的盤後資料，由近到遠 [(日期, 資料)]；第一天附發行張數。"""
+DAILY = DATA / "daily"   # 盤後資料快取（每天一個檔，留最近 KEEP_DAILY 個交易日）
+KEEP_DAILY = 90
+FIELDS = ["mkt", "name", "o", "h", "l", "close", "diff", "vol", "lots"]
+
+
+def _clean(v):
+    return None if isinstance(v, float) and v != v else v
+
+
+def load_cache(d):
+    p = DAILY / f"{d:%Y%m%d}.json"
+    if not p.exists():
+        return None
+    try:
+        rows = json.loads(p.read_text("utf-8"))["rows"]
+        return {c: {k: (float("nan") if v is None and k not in ("lots",) else v) for k, v in zip(FIELDS, r)}
+                for c, r in rows.items()}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def save_cache(d, q):
+    DAILY.mkdir(parents=True, exist_ok=True)
+    rows = {c: [_clean(r.get(k)) for k in FIELDS] for c, r in q.items()}
+    (DAILY / f"{d:%Y%m%d}.json").write_text(json.dumps(dict(date=d.isoformat(), rows=rows), ensure_ascii=False,
+                                                         separators=(",", ":")), "utf-8")
+    for p in sorted(DAILY.glob("2*.json"))[:-KEEP_DAILY]:
+        p.unlink()
+
+
+def history(today, need=61):
+    """today 之前 need 個交易日的盤後資料，由近到遠 [(日期, 資料)]。
+    先讀 data/daily/ 快取，沒有的才上網抓（第一次約需幾分鐘）；最近一天需有發行張數（算週轉率）。"""
     res, day = [], today
-    for _ in range(40):
+    for _ in range(need * 2 + 20):
         day -= dt.timedelta(days=1)
         if not is_trading(day):
             continue
-        q = fetch_day(day, shares=not res)
+        first = not res
+        q = load_cache(day)
+        if q is None or (first and not any(r.get("lots") for r in q.values() if r["mkt"] == "市")):
+            q = fetch_day(day, shares=first)
+            if q:
+                save_cache(day, q)
         if q:
             res.append((day, q))
             if len(res) >= need:
                 break
+    return res
+
+
+# ---------- 隔日沖分點（和 tw-margin-report 的 flip.py 同一個資料來源與條件） ----------
+FLIP_HOST = "https://fubon-ebrokerdj.fbs.com.tw"
+FLIP_AMT, FLIP_SELL = 10000, 0.3      # 大買：單一股票買超 ≥ 1,000 萬元（仟元），當天賣出 ≤ 買進三成
+FLIP_SHARE, FLIP_VOLA, FLIP_LU = 1.0, 4.0, 9.5   # 每日盤勢彙整「隔日沖大戶」：買超占成交量 ≥ 1%、波動率 ≥ 4%（漲停不限）
+RE_ZG = re.compile(r"(?:GenLink2stk\('(?:AS)?([^']+)'|Link2Stk\('([^']+)'\))(?:(?!</td>).)*</td>\s*<td"
+                   r"[^>]*>\s*(-?[\d,]+)\s*</td>\s*<td[^>]*>\s*(-?[\d,]+)\s*</td>\s*<td", re.S | re.I)
+
+
+def flip_get(path):
+    for k in range(3):
+        try:
+            r = requests.get(FLIP_HOST + path, headers=UA, timeout=15)
+            if r.status_code == 200:
+                time.sleep(0.5)
+                return r.content.decode("big5", "ignore")
+        except requests.RequestException:
+            pass
+        time.sleep(3 * (k + 1))
+    return None
+
+
+def flip_marks(d1, codes, hist):
+    """前一交易日，隔日沖分點名單（data/flip_brokers.json）大買了 codes 裡的哪些股票。
+    回傳 ({代號: [dict(br, amt(萬元), lots(約), sh(占成交量%))]}, 說明)"""
+    try:
+        B = json.loads((DATA / "flip_brokers.json").read_text("utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}, "沒有分點名單"
+    q1 = hist[0][1]
+    qd = f"{d1.year}-{d1.month}-{d1.day}"
+    out, ok = {}, 0
+    want = set(codes)
+    for b in B.get("list", []):
+        t = flip_get(f"/z/zg/zgb/zgb0.djhtm?a={b['a']}&b={b['b']}&c=B&e={qd}&f={qd}")
+        if t is None or "資料日期" not in t:
+            continue
+        ok += 1
+        for m in RE_ZG.finditer(t):
+            c = m.group(1) or m.group(2)
+            if c not in want:
+                continue
+            buy, sell = int(m.group(3).replace(",", "")), int(m.group(4).replace(",", ""))
+            net = buy - sell
+            if net < FLIP_AMT or sell > FLIP_SELL * buy:
+                continue
+            r = q1.get(c)
+            if not r or not (r["close"] == r["close"]) or not r["vol"]:
+                continue
+            lots = net / r["close"]          # 仟元 ÷ 元 ＝ 張（約）
+            sh = lots / r["vol"] * 100
+            base = r["close"] - (r["diff"] if r["diff"] == r["diff"] else 0)
+            pct = r["diff"] / base * 100 if base > 0 and r["diff"] == r["diff"] else None
+            va = []
+            for _, q in hist[:20]:
+                x = q.get(c)
+                if x and x["h"] == x["h"] and x["l"] == x["l"] and x["diff"] == x["diff"] and x["close"] - x["diff"] > 0:
+                    va.append((x["h"] - x["l"]) / (x["close"] - x["diff"]) * 100)
+            vola = sum(va) / len(va) if len(va) >= 10 else None
+            lu = pct is not None and pct >= FLIP_LU
+            if sh < FLIP_SHARE or (not lu and vola is not None and vola < FLIP_VOLA):
+                continue
+            out.setdefault(c, []).append(dict(br=b["name"], amt=round(net / 10), lots=round(lots), sh=round(sh, 1)))
+    for v in out.values():
+        v.sort(key=lambda x: -x["amt"])
+    return out, f"{len(B.get('list', []))} 個分點抓到 {ok} 個（名單 {B.get('made', '?')} 版）"
+
+
+def daily_k(code, hist, n=60):
+    out = []
+    for d, q in reversed(hist[:n]):
+        r = q.get(code)
+        if r and r["close"] == r["close"] and r["o"] == r["o"]:
+            out.append([d.isoformat(), r["o"], r["h"], r["l"], r["close"], round(r["vol"])])
+    return out
+
+
+def hour_bars(k):
+    """1 分 K → 60 分 K（09、10、11、12、13 點開始，13:30 併入 13 點那根）"""
+    out = {}
+    for t, o, h, l, c, v in k:
+        if o is None or not v:
+            continue
+        hh = t[:2]
+        b = out.get(hh)
+        if b is None:
+            out[hh] = [f"{hh}:00", o, h, l, c, v]
+        else:
+            b[2], b[3], b[4], b[5] = max(b[2], h), min(b[3], l), c, b[5] + v
+    return [out[h] for h in sorted(out)]
+
+
+def past_hours(today, codes, days=20):
+    """之前記錄過的日子（data/YYYYMMDD.json），每檔的 60 分 K：{代號: [[日期, 時間, o, h, l, c, v]…]}"""
+    res = {c: [] for c in codes}
+    files = [p for p in sorted(DATA.glob("2*.json")) if p.stem < f"{today:%Y%m%d}"][-days:]
+    for p in files:
+        try:
+            js = json.loads(p.read_text("utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        for s in js.get("stocks", []):
+            if s.get("code") in res:
+                res[s["code"]] += [[js["date"]] + b for b in hour_bars(s.get("k", []))]
     return res
 
 
@@ -482,6 +626,19 @@ def main():
     if len(hist) < 11:
         raise RuntimeError(f"盤後資料只抓到 {len(hist)} 天，不夠選股")
     stocks, info = pick(hist)
+    codes = [s["code"] for s in stocks]
+    try:
+        marks, finfo = flip_marks(hist[0][0], codes, hist)
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        marks, finfo = {}, f"隔日沖資料抓取失敗：{e}"
+    info["flip"] = finfo
+    print("隔日沖：", finfo, {c: len(v) for c, v in marks.items()}, flush=True)
+    ph = past_hours(today, codes)
+    for s in stocks:
+        s["flip"] = marks.get(s["code"], [])
+        s["dk"] = daily_k(s["code"], hist)
+        s["h60"] = ph.get(s["code"], [])
     for s in stocks:
         print(s["code"], s["name"], s["mkt"], "、".join(s["src"]), f"週轉率 {s['turn']}%", f"均量比 {s['ratio']}",
               flush=True)
