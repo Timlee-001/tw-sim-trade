@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>盤勢重播練習</title>
-<meta name="claude:search" content="台股盤勢重播與模擬下單練習頁。挑一天、從週轉率、均量比、爆大量三份名單挑一檔熱門股，用 1、2、5、10、30 倍速重播 09:00 到 13:30 的走勢圖、1 分 K、5 分 K 和五檔，邊看邊用畫面最下面的買進、賣出鈕或點五檔價格，以虛擬 100 萬下市價單或限價單，照實際手續費與證交稅算損益，練習紀錄存在雲端。白底細線、灰藍主色，像看盤軟體的練習模式。">
+<meta name="claude:search" content="台股盤勢重播與模擬下單練習頁。挑一天、從週轉率、均量比、爆大量三份名單挑一檔熱門股，用 1、2、5、10、30、60、120 倍速重播 09:00 到 13:30 的走勢圖、1 分 K、5 分 K 和五檔，邊看邊用畫面最下面的買進、賣出鈕或點五檔價格，以虛擬 100 萬下市價單或限價單，照實際手續費與證交稅算損益，練習紀錄存在雲端。白底細線、灰藍主色，像看盤軟體的練習模式。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Chiron+Hei+HK:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -133,7 +133,7 @@ body{padding-bottom:128px}
 .sheet .oacts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
 .sheet .big{height:46px;font-size:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
 .chead{margin-bottom:2px}.chead h2{font-size:14px}.qline{font-size:12px;gap:2px 10px;margin-bottom:2px}.qline b{font-size:14px}.cnote{display:none}
 .book th{font-size:11.5px;padding:2px 4px}.book td{font-size:13px;padding:1px 4px}.book .lv{display:none}aside h3{margin-bottom:2px}aside section{padding-bottom:8px;margin-bottom:8px}
 .grid{padding-top:6px}.big{height:46px;font-size:17px}.qctl button{width:36px;height:36px}.qctl input{width:52px;height:36px}}
@@ -361,7 +361,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const fmt = (v, d = 2) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', {minimumFractionDigits: d, maximumFractionDigits: d});
 const money = v => (v > 0 ? '+' : '') + Math.round(v).toLocaleString('zh-TW');
 const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
-const SPEEDS = [1, 2, 5, 10, 30];
+const SPEEDS = [1, 2, 5, 10, 30, 60, 120];
 const UP = '#C8453C', DN = '#2F7D57', INK = '#25302F', MUTE = '#6A7573', LINE = '#DCE2DD', BLUE = '#3F5F63', AVG = '#C08A1E';
 
 // ---------- 範例資料（假的，只供試用） ----------
