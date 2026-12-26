@@ -62,6 +62,32 @@ def yahoo(code, mkt, interval, start, end):
     return []
 
 
+def clean(vols, f5, total):
+    """修掉 Yahoo 的錯誤成交量：有些分鐘會變成「當天累計量」。用同一天的 5 分 K 逐段比對，
+    1 分 K 加總比 5 分 K 多的那一段，把最大的那一分鐘改成差額。vols、f5 單位都是張。回傳修了哪些分鐘。"""
+    fixed = []
+    for b in sorted(f5):
+        if b == "09:00":
+            continue
+        h, m = b.split(":")
+        ms = [t for t in (f"{h}:{int(m) + i:02d}" for i in range(5)) if t in vols]
+        if ms and sum(vols[t] for t in ms) > f5[b] * 1.05 + 5:
+            t = max(ms, key=vols.get)
+            new = max(0.0, f5[b] - sum(vols[x] for x in ms if x != t))
+            fixed.append([t, round(vols[t]), round(new)])
+            vols[t] = new
+    while sum(vols.values()) > total * 1.005:      # 還是超過全天量：把最突出的那一分鐘改成前後 10 分鐘的中位數
+        t = max(vols, key=vols.get)
+        ts = sorted(vols)
+        i = ts.index(t)
+        new = statistics.median([vols[x] for x in ts[max(0, i - 10):i + 11] if x != t])
+        if new >= vols[t]:
+            break
+        fixed.append([t, round(vols[t]), round(new)])
+        vols[t] = new
+    return fixed
+
+
 def main():
     day = dt.date.fromisoformat(sys.argv[1])
     if not R.is_trading(day) or day >= R.now().date():
@@ -82,19 +108,26 @@ def main():
 
     def grab(s):
         m1 = yahoo(s["code"], s["mkt"], "1m", t0, t0 + dt.timedelta(days=1))
-        m5 = yahoo(s["code"], s["mkt"], "5m", t0 - dt.timedelta(days=32), t0)
+        m5 = yahoo(s["code"], s["mkt"], "5m", t0 - dt.timedelta(days=32), t0 + dt.timedelta(days=1))
         return [x for x in m1 if x[0] == day.isoformat()], m5
 
     got = [grab(s) for s in stocks]
 
-    # 收盤撮合大約占全天多少：用 Yahoo 有給 09:00 成交量的股票估
-    share = []
-    for s, (m1, _) in zip(stocks, got):
+    # 整理每檔的成交量；收盤撮合大約占全天多少：用 5 分 K 有給開盤量的股票估
+    vol, share = {}, []
+    for s, (m1, m5) in zip(stocks, got):
         r = real.get(s["code"])
-        by = {x[1]: x for x in m1}
-        if r and r["vol"] and by.get("09:00", (0,) * 7)[6] > 0:
-            share.append(max(0.0, 1 - sum(x[6] for x in m1 if "09:00" <= x[1] <= "13:24") / 1000 / r["vol"]))
-    med = statistics.median(share) if share else 0.05
+        v = {x[1]: x[6] / 1000 for x in m1 if "09:00" <= x[1] <= "13:24"}
+        f5 = {x[1]: x[6] / 1000 for x in m5 if x[0] == day.isoformat() and "09:00" <= x[1] <= "13:20"}
+        if not r or not r["vol"]:
+            continue
+        fixed = clean(v, f5, r["vol"])
+        op = f5.get("09:00", 0) - sum(v.get(f"09:0{i}", 0) for i in range(5)) if f5.get("09:00") else 0
+        op = op if 0 < op <= r["vol"] - sum(v.values()) + 1 else 0
+        vol[s["code"]] = (v, op, fixed)
+        if op:
+            share.append(max(0.0, r["vol"] - sum(v.values()) - op) / r["vol"])
+    med = statistics.median(share) if share else 0.04
 
     out, rep = [], []
     for s, (m1, m5) in zip(stocks, got):
@@ -110,22 +143,23 @@ def main():
         if r["h"] > u + 1e-6 or r["l"] < w - 1e-6:
             u = w = None     # 沒有漲跌幅限制的股票
         total = round(r["vol"])
-        vols = {t: x[6] / 1000 for t, x in by.items()}
-        gap = total - sum(vols.values())
-        v0 = vols.get("09:00", 0)
-        if v0 > 0:
-            add0, add1 = 0, max(0, gap)
+        vols, op, row["fixed"] = vol[c]
+        gap = max(0, total - sum(vols.values()))
+        if op:
+            add0, add1 = op, max(0, gap - op)
         else:
-            add1 = min(max(0, gap), med * total)
-            add0 = max(0, gap - add1)
+            add1 = min(gap, med * total)
+            add0 = gap - add1
+        first = min(by)      # 開盤那一分鐘：Yahoo 少了 09:00 而且開盤價對不上，就補一根 09:00
+        ot = "09:00" if first == "09:00" or by[first][2] != r["o"] else first
         k, last, cum, done = [], y, 0.0, 0
         for t in R.MINUTES:
             x = by.get(t)
-            if t == "09:00" and add0 > 0 and not x:
+            if t == ot and not x:
                 x = (day.isoformat(), t, r["o"], r["o"], r["o"], r["o"], 0)
             if t == "13:30":
                 x = (day.isoformat(), t, *[r["close"]] * 4, 0)
-            v = vols.get(t, 0) + (add0 if t == "09:00" else add1 if t == "13:30" else 0)
+            v = vols.get(t, 0) + (add0 if t == ot else add1 if t == "13:30" else 0)
             cum += v
             iv = max(0, round(cum) - done)
             done += iv
@@ -142,18 +176,18 @@ def main():
         hi, lo = max(b[2] for b in k), min(b[3] for b in k)
         row.update(y=y, real=[r["o"], r["h"], r["l"], r["close"], total], got=[k[0][1], hi, lo, k[-1][4], done],
                    gap=round(gap / total * 100, 1) if total else None, add0=round(add0), add1=round(add1),
-                   ratio=round(max(abs(b[4] / a[4] - 1) for a, b in zip(k, k[1:])) * 100, 2))
+                   op=round(op), ot=ot, ratio=round(max(abs(b[4] / a[4] - 1) for a, b in zip(k, k[1:])) * 100, 2))
         h60 = []
         for d in sorted({x[0] for x in m5} & past):
             h60 += [[d] + b for b in R.hour_bars([[x[1], *x[2:6], round(x[6] / 1000)] for x in m5 if x[0] == d])]
-        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=h60, y=y, u=u, w=w, k=k, q=[])
+        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=h60, est=round(gap / total * 100) if total else 0, y=y, u=u, w=w, k=k, q=[])
         row["h60"], row["dk"] = len(h60), len(s["dk"])
         out.append(s)
 
     info["close_share"] = round(med * 100, 1)
     js = dict(date=day.isoformat(), picked=info, sample=False, backfill=True, nobook=True,
               note="事後補的資料：1 分 K 來自 Yahoo 財經，開盤價、收盤價和全天成交量以證交所、櫃買中心當日資料校正；"
-                   "開盤和收盤那兩分鐘的成交量含估算。",
+                   "Yahoo 少算的成交量補在開盤和收盤那兩分鐘，是估算。",
               upto="13:30", done=True, saved=R.now().strftime("%Y-%m-%d %H:%M:%S"), stocks=out)
     if len(out) >= 40:
         path.write_text(json.dumps(js, ensure_ascii=False, separators=(",", ":")), "utf-8")
