@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>盤勢重播練習</title>
-<meta name="claude:search" content="台股盤勢重播與模擬下單練習頁。挑一天、從週轉率、均量比、爆大量三份名單挑一檔熱門股，用 1、2、5、10、30、60、120 倍速重播 09:00 到 13:30 的走勢圖、1 分 K、5 分 K 和五檔，邊看邊用畫面最下面的買進、賣出鈕或點五檔價格，以虛擬 100 萬下市價單或限價單，照實際手續費與證交稅算損益，練習紀錄存在雲端。白底細線、灰藍主色，像看盤軟體的練習模式。">
+<meta name="claude:search" content="台股盤勢重播與模擬下單練習頁。挑一天、從週轉率、均量比、爆大量三份名單挑一檔熱門股，用 1、2、5、10、30、60、120 倍速重播 09:00 到 13:30 的走勢圖、1 分 K、5 分 K 和五檔，邊看邊用畫面最下面的買進、賣出鈕或點五檔價格，以虛擬 100 萬下市價單或限價單，照實際手續費與證交稅算損益，練習紀錄存在雲端，可以單筆或全部刪除。白底細線、灰藍主色，像看盤軟體的練習模式。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Chiron+Hei+HK:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -29,6 +29,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue)}
 .btn:hover{background:var(--pane)}
 .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
 .btn.pri:hover{background:#34504f}
+.btn.pri.danger{background:var(--up);border-color:var(--up)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -91,6 +92,9 @@ th:first-child,td:first-child{text-align:left}
 .empty{color:var(--mute);font-size:13px;padding:8px 0}
 .xbtn{all:unset;cursor:pointer;color:var(--blue);font-size:12.5px;text-decoration:underline}
 .recs{margin-top:16px;padding-top:6px;border-top:1px solid var(--line)}
+.recs h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.recs h3 small{font-weight:400;font-size:12.5px}#delAll{margin-left:auto;font-weight:400}
+.xbtn.del{color:var(--up);padding:4px 6px;margin:-4px -6px;white-space:nowrap}.xbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:4px}
+#recBox{overflow-x:auto}
 .recs tr.r{cursor:pointer}.recs tr.r:hover td{background:var(--pane)}
 .recs tr.sel td{background:#F4F8F7}
 #recDetail{margin:8px 0 0}
@@ -133,7 +137,7 @@ body{padding-bottom:128px}
 .sheet .oacts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
 .sheet .big{height:46px;font-size:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){#recBox :is(th,td):is(:nth-child(5),:nth-child(6)){display:none}#recBox .xbtn.del{padding:12px 8px;margin:-8px}#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
 .chead{margin-bottom:2px}.chead h2{font-size:14px}.qline{font-size:12px;gap:2px 10px;margin-bottom:2px}.qline b{font-size:14px}.cnote{display:none}
 .book th{font-size:11.5px;padding:2px 4px}.book td{font-size:13px;padding:1px 4px}.book .lv{display:none}aside h3{margin-bottom:2px}aside section{padding-bottom:8px;margin-bottom:8px}
 .grid{padding-top:6px}.big{height:46px;font-size:17px}.qctl button{width:36px;height:36px}.qctl input{width:52px;height:36px}}
@@ -225,7 +229,7 @@ body{padding-bottom:128px}
 </div>
 
 <section class="recs">
-  <h3>練習紀錄 <small class="mu" id="recNote"></small></h3>
+  <h3>練習紀錄 <small class="mu" id="recNote" role="status"></small><button class="xbtn del" type="button" id="delAll" hidden>全部刪除</button></h3>
   <div id="recBox"><p class="empty">讀取中…</p></div>
   <div id="recDetail"></div>
 </section>
@@ -242,7 +246,7 @@ body{padding-bottom:128px}
     <li>播放時，一分鐘內的價格照「開盤 → 最高或最低 → 另一端 → 收盤」的順序移動；K 棒上漲時先走最低再走最高，下跌時相反。</li>
     <li>五檔是記錄當時每分鐘最後一刻的委買委賣，播放到下一分鐘才更新。事後補的日期沒有五檔。</li>
     <li>盤勢日期最多保留最近 20 個交易日，更早的會從網頁移除；練習紀錄不受影響。</li>
-    <li>練習紀錄存在雲端，同一個帳號換電腦或手機也看得到。</li>
+    <li>練習紀錄存在雲端，同一個帳號換電腦或手機也看得到。可以單筆或全部刪除，刪掉就無法復原。刪掉正在練的這一輪時，持倉和播放不受影響，但這一輪不會再存，按「重新開始」後才恢復。</li>
   </ul>
 </details>
 </div>
@@ -817,7 +821,7 @@ function recBody() {
     real: Math.round(A.real), unreal: Math.round(ur), total: Math.round(A.real + ur), fee: Math.round(A.fee), tax: Math.round(A.tax), q: A.q};
 }
 async function saveRec() {
-  if (!db || !uid || !S.fills.length) return;
+  if (!db || !uid || !S.fills.length || S.nosave) return;
   if (saving) { again = true; return; }
   saving = true;
   try { await db.collection('data/users/' + uid).doc(S.id).set(recBody()); $('recNote').textContent = '已存到雲端'; }
@@ -825,13 +829,46 @@ async function saveRec() {
   saving = false;
   if (again) { again = false; saveRec(); }
 }
+function whenStr(r) { const d = new Date(r.updated); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+// 刪除紀錄：刪到正在練的這一輪時，這一輪之後不再存（S.nosave），按「重新開始」後才恢復
+const recCol = () => db.collection('data/users/' + uid);
+async function idle() { while (saving) await new Promise(r => setTimeout(r, 50)); }
+async function delRec(id) {
+  const cur = S, mine = id === S.id;
+  if (mine) S.nosave = true;
+  $('recNote').textContent = '刪除中…';
+  try {
+    await idle(); await recCol().doc(id).delete();
+    if (selRec === id) selRec = null;
+    recs = recs.filter(r => r.id !== id); renderRecs();
+    $('recNote').textContent = mine ? '已刪除；這一輪不會再存，按「重新開始」後恢復' : '已刪除 1 筆';
+  } catch (e) { if (mine) cur.nosave = false; $('recNote').textContent = '刪除失敗，請再試一次'; }
+}
+async function delAllRecs() {
+  const cur = S, mine = S.fills.length > 0;
+  if (mine) S.nosave = true;
+  $('delAll').disabled = true; $('recNote').textContent = '刪除中…';
+  let n = 0;
+  try {
+    await idle();
+    for (let k = 0; k < 100; k++) { // 畫面只列最近 60 筆，更早的也一起刪
+      const snap = await recCol().limit(50).get();
+      if (!snap.docs.length) break;
+      for (const d of snap.docs) { await recCol().doc(d.id).delete(); n++; }
+    }
+    selRec = null; recs = []; renderRecs();
+    $('recNote').textContent = `已刪除全部 ${n} 筆` + (mine ? '；這一輪不會再存，按「重新開始」後恢復' : '');
+  } catch (e) { if (mine && !n) cur.nosave = false; $('recNote').textContent = n ? `刪了 ${n} 筆後中斷，請再按一次「全部刪除」` : '刪除失敗，請再試一次'; }
+  $('delAll').disabled = false;
+}
 function renderRecs() {
-  if (!recs.length) { $('recBox').innerHTML = '<p class="empty">還沒有練習紀錄。有成交之後會自動存下來。</p>'; return; }
-  $('recBox').innerHTML = '<table><tr><th>練習時間</th><th>盤勢日期</th><th>股票</th><th>播到</th><th>成交筆數</th><th>手續費＋稅</th><th>總損益</th></tr>' +
+  $('delAll').hidden = !recs.length;
+  if (!recs.length) { $('recBox').innerHTML = '<p class="empty">還沒有練習紀錄。有成交之後會自動存下來。</p>'; $('recDetail').innerHTML = ''; return; }
+  $('recBox').innerHTML = '<table><tr><th>練習時間</th><th>盤勢日期</th><th>股票</th><th>播到</th><th>成交筆數</th><th>手續費＋稅</th><th>總損益</th><th></th></tr>' +
     recs.map(r => {
-      const d = new Date(r.updated), when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const when = whenStr(r);
       const nm = r.done || !S.hide ? `${esc(r.code)} ${esc(r.name)}` : '（練完才顯示）';
-      return `<tr class="r${r.id === selRec ? ' sel' : ''}" data-rec="${esc(r.id)}" tabindex="0"><td>${when}</td><td>${esc(r.date)}${r.sample ? '（範例）' : ''}</td><td>${nm}</td><td>${esc(r.done ? '收盤' : r.upto)}</td><td>${(r.fills || []).length}</td><td>${(Number(r.fee) + Number(r.tax)).toLocaleString('zh-TW')}</td><td class="${cls(r.total)}">${money(Number(r.total) || 0)}</td></tr>`;
+      return `<tr class="r${r.id === selRec ? ' sel' : ''}" data-rec="${esc(r.id)}" tabindex="0"><td>${when}</td><td>${esc(r.date)}${r.sample ? '（範例）' : ''}</td><td>${nm}</td><td>${esc(r.done ? '收盤' : r.upto)}</td><td>${(r.fills || []).length}</td><td>${(Number(r.fee) + Number(r.tax)).toLocaleString('zh-TW')}</td><td class="${cls(r.total)}">${money(Number(r.total) || 0)}</td><td><button class="xbtn del" type="button" data-del="${esc(r.id)}" aria-label="刪除 ${when} 的紀錄">刪除</button></td></tr>`;
     }).join('') + '</table>';
   showRec();
 }
@@ -858,7 +895,10 @@ async function initCloud() {
 
 // ---------- 對話框 ----------
 let dlgCb = null;
-function ask(text, cb) { $('dlgText').textContent = text; dlgCb = cb; $('dlg').hidden = false; $('dlgYes').focus(); }
+function ask(text, cb, del) { // del：刪除類的確認，按鈕寫「刪除」、預設停在「取消」
+  $('dlgText').textContent = text; dlgCb = cb; $('dlgYes').textContent = del ? '刪除' : '確定'; $('dlgYes').classList.toggle('danger', !!del);
+  $('dlg').hidden = false; $(del ? 'dlgNo' : 'dlgYes').focus();
+}
 $('dlgNo').addEventListener('click', () => { $('dlg').hidden = true; dlgCb = null; });
 $('dlgYes').addEventListener('click', () => { $('dlg').hidden = true; const f = dlgCb; dlgCb = null; f && f(); });
 function busy() { return S.fills.length || S.orders.some(o => o.st === 'wait'); }
@@ -935,8 +975,17 @@ $('selDate').addEventListener('change', e => {
   const f = e.target.value, prev = day.file, go = () => { play(false); loadDay(f); };
   if (busy() && S.pos < NMIN) { e.target.value = prev; ask('換日期會結束這一輪練習（已成交的紀錄會留在雲端）。確定嗎？', () => { $('selDate').value = f; go(); }); } else go();
 });
-$('recBox').addEventListener('click', e => { const tr = e.target.closest('[data-rec]'); if (!tr) return; selRec = selRec === tr.dataset.rec ? null : tr.dataset.rec; renderRecs(); });
-$('recBox').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('[data-rec]'); if (tr) { selRec = selRec === tr.dataset.rec ? null : tr.dataset.rec; renderRecs(); } } });
+$('recBox').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]');
+  if (b) {
+    const r = recs.find(x => x.id === b.dataset.del); if (!r) return;
+    const nm = r.done || !S.hide ? `${r.code} ${r.name}，` : '';
+    ask(`刪除 ${whenStr(r)} 的練習紀錄？盤勢日期 ${r.date}，${nm}總損益 ${money(Number(r.total) || 0)} 元。刪掉就無法復原。`, () => delRec(r.id), true);
+    return;
+  }
+  const tr = e.target.closest('[data-rec]'); if (!tr) return; selRec = selRec === tr.dataset.rec ? null : tr.dataset.rec; renderRecs(); });
+$('recBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.target.closest('button')) { const tr = e.target.closest('[data-rec]'); if (tr) { selRec = selRec === tr.dataset.rec ? null : tr.dataset.rec; renderRecs(); } } });
+$('delAll').addEventListener('click', () => ask('刪除全部練習紀錄？所有日期、所有股票的紀錄都會刪掉，電腦和手機上都會消失，無法復原。', delAllRecs, true));
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('pxSheet').hidden) { closeSheet(); return; }
   if (e.target.closest('input,select,textarea') || !$('dlg').hidden) return;
@@ -946,7 +995,7 @@ document.addEventListener('keydown', e => {
 // ---------- 換新版本時保留進度 ----------
 let hotData = null;
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({file: day?.file, code: stk?.code, S: {pos: S.pos, speed: S.speed, view: S.view, hide: S.hide, revealed: S.revealed, side: S.side, type: S.type, orders: S.orders, fills: S.fills, id: S.id, started: S.started, oid: S.oid}}));
+hot?.snapshot?.(() => ({file: day?.file, code: stk?.code, S: {pos: S.pos, speed: S.speed, view: S.view, hide: S.hide, revealed: S.revealed, side: S.side, type: S.type, orders: S.orders, fills: S.fills, id: S.id, nosave: !!S.nosave, started: S.started, oid: S.oid}}));
 const start = d => { hotData = d && d.S ? d : null; loadIndex().then(estimate); initCloud(); };
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }
