@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>盤勢重播練習</title>
-<meta name="claude:search" content="台股盤勢重播與模擬下單練習頁。挑一天、挑一檔熱門股，用 1、2、5、10、30 倍速重播 09:00 到 13:30 的走勢圖、1 分 K、5 分 K 和五檔，邊看邊用虛擬 100 萬下市價單或限價單，照實際手續費與證交稅算損益，練習紀錄存在雲端。白底細線、灰藍主色，像看盤軟體的練習模式。">
+<meta name="claude:search" content="台股盤勢重播與模擬下單練習頁。挑一天、從週轉率、均量比、爆大量三份名單挑一檔熱門股，用 1、2、5、10、30 倍速重播 09:00 到 13:30 的走勢圖、1 分 K、5 分 K 和五檔，邊看邊用畫面最下面的買進、賣出鈕或點五檔價格，以虛擬 100 萬下市價單或限價單，照實際手續費與證交稅算損益，練習紀錄存在雲端。白底細線、灰藍主色，像看盤軟體的練習模式。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Chiron+Hei+HK:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -98,8 +98,40 @@ details.rules li{margin:3px 0}
 .dlg>div{background:#fff;border-radius:12px;padding:18px 20px;max-width:420px;width:calc(100% - 32px);box-shadow:0 10px 40px rgba(0,0,0,.2)}
 .dlg p{margin:0 0 14px}
 .dlg .acts{display:flex;justify-content:flex-end;gap:8px}
+body{padding-bottom:128px}
+.fbadge{all:unset;cursor:pointer;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:99px;background:#F6E1DF;color:#8E2F28;border:1px solid #E6B8B3}
+.fbadge:hover,.fbadge:focus-visible{background:#F0CFCB}
+.fbox{font-size:13px;border:1px solid #E6B8B3;background:#FDF6F5;border-radius:8px;padding:8px 12px;margin:2px 0 8px}
+.fbox ul{margin:4px 0 0;padding-left:18px}.fbox p{margin:0;color:var(--mute);font-size:12px}
+.lists{margin-right:2px}
+.lists button{height:30px;padding:0 10px;font-size:13px}
+.book .px{all:unset;cursor:pointer;padding:1px 6px;border-radius:5px;font-weight:600}
+.book .px:hover,.book .px:focus-visible{background:var(--pane);outline:1px solid var(--line)}
+.obar{position:fixed;left:0;right:0;bottom:0;z-index:8;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.07);padding:6px max(1.6vw,12px) 10px}
+.obar>div{max-width:760px;margin:0 auto}
+.hold{font-size:13px;color:var(--mute);min-height:20px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hold b{color:var(--ink)}.hold.err{color:var(--up);font-weight:600}.hold.ok{color:var(--dn);font-weight:600}
+.oacts{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
+.big{all:unset;box-sizing:border-box;cursor:pointer;height:50px;border-radius:10px;color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;user-select:none;-webkit-tap-highlight-color:transparent}
+.big small{font-size:12px;font-weight:500;opacity:.85}
+.big.buy{background:var(--up)}.big.sell{background:var(--dn)}
+.big:active{filter:brightness(.9)}.big:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.big[aria-disabled=true]{opacity:.4;cursor:not-allowed}
+.qctl{display:flex;align-items:center;gap:4px}
+.qctl button{all:unset;box-sizing:border-box;cursor:pointer;width:40px;height:40px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px}
+.qctl button:active{background:var(--pane)}
+.qctl input{width:60px;height:40px;text-align:center;font-size:17px;font-weight:700;padding:0 4px}
+.qctl span{font-size:12px;color:var(--mute)}
+.sheet{position:fixed;left:0;right:0;bottom:118px;z-index:9;display:flex;justify-content:center;padding:0 12px}
+.sheet>div{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:12px 14px;width:100%;max-width:420px}
+.sheet p{margin:0 0 10px;font-weight:600}
+.sheet .oacts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.sheet .big{height:46px;font-size:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:380px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
+.chead{margin-bottom:2px}.chead h2{font-size:14px}.qline{font-size:12px;gap:2px 10px;margin-bottom:2px}.qline b{font-size:14px}.cnote{display:none}
+.book th{font-size:11.5px;padding:2px 4px}.book td{font-size:13px;padding:1px 4px}.book .lv{display:none}aside h3{margin-bottom:2px}aside section{padding-bottom:8px;margin-bottom:8px}
+.grid{padding-top:6px}.big{height:46px;font-size:17px}.qctl button{width:36px;height:36px}.qctl input{width:52px;height:36px}}
 </style></head><body>
 <div class="wrap">
 <header class="top">
@@ -107,6 +139,12 @@ details.rules li{margin:3px 0}
   <span class="tag" id="sampleTag" hidden>範例資料：假的走勢，只供試用</span>
   <div class="pick">
     <label>盤勢日期 <select id="selDate"></select></label>
+    <div class="seg lists" id="listSeg" role="group" aria-label="名單">
+      <button type="button" data-v="all" aria-pressed="true">全部</button>
+      <button type="button" data-v="turnover" aria-pressed="false">週轉率</button>
+      <button type="button" data-v="volratio" aria-pressed="false">均量比</button>
+      <button type="button" data-v="surge" aria-pressed="false">爆大量</button>
+    </div>
     <label>股票 <select id="selStk"></select></label>
     <label><input type="checkbox" id="hideName" checked> 播放時隱藏股票名稱</label>
   </div>
@@ -130,10 +168,14 @@ details.rules li{margin:3px 0}
         <button type="button" data-v="line" aria-pressed="true">走勢</button>
         <button type="button" data-v="k1" aria-pressed="false">1分K</button>
         <button type="button" data-v="k5" aria-pressed="false">5分K</button>
+        <button type="button" data-v="k60" aria-pressed="false">60分K</button>
+        <button type="button" data-v="kd" aria-pressed="false">日K</button>
       </div>
       <h2 id="chartTitle">走勢圖</h2>
+      <button class="fbadge" id="flipBtn" type="button" hidden aria-expanded="false"></button>
     </div>
     <div class="qline" id="qline"></div>
+    <div class="fbox" id="flipBox" hidden></div>
     <div class="cwrap"><canvas id="cv"></canvas><div class="tip" id="tip" hidden></div></div>
     <p class="cnote" id="cnote"></p>
   </section>
@@ -186,6 +228,7 @@ details.rules li{margin:3px 0}
 <details class="rules">
   <summary>成交與費用規則</summary>
   <ul>
+    <li>最下面的「買進」「賣出」按一下就用市價送出；點五檔上的價格，可以直接用那個價格掛限價單。</li>
     <li>虛擬本金 1,000,000 元，以張為單位（1 張 = 1,000 股），一筆最多 499 張。</li>
     <li>市價單：用下一分鐘的開盤價成交（下一分鐘沒有成交，就等到下一個有成交的分鐘）。</li>
     <li>限價單：送出後，價格碰到你的價格才成交，以你的價格成交；如果下一分鐘一開盤就跳過你的價格，以開盤價成交。送出時價格已經比你的價格好，就和市價單一樣等下一分鐘開盤。</li>
@@ -197,6 +240,19 @@ details.rules li{margin:3px 0}
   </ul>
 </details>
 </div>
+
+<div class="obar" id="obar"><div>
+  <div class="hold" id="holdLine" role="status">目前沒有持股</div>
+  <div class="oacts">
+    <button class="big buy" id="barBuy" type="button">買進 <small>市價</small></button>
+    <div class="qctl"><button type="button" id="barDn" aria-label="少一張">−</button><input type="number" id="barQty" value="1" min="1" max="499" step="1" inputmode="numeric" aria-label="張數"><span>張</span><button type="button" id="barUp" aria-label="多一張">＋</button></div>
+    <button class="big sell" id="barSell" type="button">賣出 <small>市價</small></button>
+  </div>
+</div></div>
+<div class="sheet" id="pxSheet" hidden><div role="dialog" aria-label="用這個價格掛限價單">
+  <p id="pxText"></p>
+  <div class="oacts"><button class="big buy" type="button" id="pxBuy">買進</button><button class="big sell" type="button" id="pxSell">賣出</button><button class="btn" type="button" id="pxNo">取消</button></div>
+</div></div>
 
 <div class="dlg" id="dlg" hidden><div role="dialog" aria-modal="true" aria-labelledby="dlgText"><p id="dlgText"></p><div class="acts"><button class="btn" type="button" id="dlgNo">取消</button><button class="btn pri" type="button" id="dlgYes">確定</button></div></div></div>
 
@@ -310,8 +366,10 @@ function makeSample() {
   const defs = [
     ['範例A', '範例股甲', '市', '週轉率第1名', 'turnover', 38.5, 0.0035, 0.0006],
     ['範例B', '範例股乙', '櫃', '週轉率第2名', 'turnover', 126, 0.003, -0.0004],
-    ['範例C', '範例股丙', '市', '均量倍數第1名', 'volratio', 64.2, 0.0025, 0.0002],
-    ['範例D', '範例股丁', '櫃', '均量倍數第2名', 'volratio', 245, 0.0028, -0.0001],
+    ['範例C', '範例股丙', '市', '均量比第1名', 'volratio', 64.2, 0.0025, 0.0002],
+    ['範例D', '範例股丁', '櫃', '均量比第2名', 'volratio', 245, 0.0028, -0.0001],
+    ['範例E', '範例股戊', '櫃', '爆大量第1名', 'surge', 27.4, 0.004, 0.0008],
+    ['範例F', '範例股己', '市', '爆大量第2名', 'surge', 88.6, 0.0032, -0.0005],
   ];
   const stocks = defs.map(([code, name, mkt, src, list, y, vol, drift]) => {
     const up = rt(y * 1.1), dw = rt(y * 0.9);
@@ -326,7 +384,15 @@ function makeSample() {
       for (let j = 0; j < 5; j++) { bp.push(rt(p - t * j)); ap.push(rt(p + t * (j + 1))); bv.push(Math.round(5 + rnd() * 120)); av.push(Math.round(5 + rnd() * 120)); }
       q.push([...bp, ...bv, ...ap, ...av]);
     }
-    return {code, name, mkt, src: [src], list, y, u: up, w: dw, k, q, pvol: Math.round(cum * 0.6)};
+    const cl = [y]; for (let j = 0; j < 60; j++) cl.unshift(rt(cl[0] / (1 + gauss() * 0.022)));
+    const dk = [];
+    for (let j = 1; j <= 60; j++) {
+      const o2 = rt(cl[j - 1] * (1 + gauss() * 0.006)), c2 = cl[j];
+      const dd = new Date(2026, 9, 1 + Math.floor(j * 7 / 5));
+      dk.push([`${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}-${String(dd.getDate()).padStart(2, '0')}`, o2, rt(Math.max(o2, c2) * (1 + rnd() * 0.015)), rt(Math.min(o2, c2) * (1 - rnd() * 0.015)), c2, Math.round(cum * (0.3 + rnd()))]);
+    }
+    const flip = code === '範例A' ? [{br: '範例分點甲', amt: 2350, lots: 610, sh: 3.2}, {br: '範例分點乙', amt: 1180, lots: 305, sh: 1.6}] : [];
+    return {code, name, mkt, src: [src], list, y, u: up, w: dw, k, q, pvol: Math.round(cum * 0.6), dk, h60: [], flip};
   });
   return {date: '範例', sample: true, stocks, note: '這是程式產生的假走勢，只供試用；週一開始才有真的紀錄。'};
 }
@@ -363,14 +429,19 @@ async function loadDay(file) {
 }
 function stockLabel(s, i) {
   const srcs = (s.src || []).join('、');
-  return hidden() ? `第 ${i + 1} 檔（${srcs}）` : `${s.code} ${s.name}（${srcs}）`;
+  const fl = s.flip && s.flip.length ? '・隔日沖' : '';
+  return hidden() ? `第 ${i + 1} 檔（${srcs}）${fl}` : `${s.code} ${s.name}（${srcs}）${fl}`;
 }
 function hidden() { return S.hide && !S.revealed; }
+let listF = 'all';
+const LISTS = [['turnover', '前一天週轉率前 20'], ['volratio', '前一天均量比前 20'], ['surge', '前一天爆大量前 20（不夠的用均量比補位）']];
 function fillStocks() {
-  const g = {turnover: [], volratio: []};
-  day.stocks.forEach((s, i) => (g[s.list] || g.volratio).push(`<option value="${esc(s.code)}">${esc(stockLabel(s, i))}</option>`));
-  const cur = $('selStk').value;
-  $('selStk').innerHTML = `<optgroup label="前一天週轉率前 10">${g.turnover.join('')}</optgroup><optgroup label="前一天均量倍數前 10">${g.volratio.join('')}</optgroup>`;
+  const g = {turnover: [], volratio: [], surge: []}, cur = $('selStk').value || stk?.code;
+  day.stocks.forEach((s, i) => {
+    const l = g[s.list] ? s.list : 'volratio';
+    if (listF === 'all' || l === listF || s.code === cur) g[l].push(`<option value="${esc(s.code)}">${esc(stockLabel(s, i))}</option>`);
+  });
+  $('selStk').innerHTML = LISTS.filter(([k]) => g[k].length).map(([k, t]) => `<optgroup label="${t}">${g[k].join('')}</optgroup>`).join('');
   if (cur && day.stocks.some(s => s.code === cur)) $('selStk').value = cur;
 }
 
@@ -387,6 +458,11 @@ function pickStock(code, restoring) {
   }
   hotData = null;
   if (!S.id) { S.id = `${(day.date || '').replace(/-/g, '')}_${stk.code}_${Date.now()}`; S.started = Date.now(); }
+  const fl = stk.flip || [];
+  $('flipBtn').hidden = !fl.length; $('flipBox').hidden = true; $('flipBtn').setAttribute('aria-expanded', 'false');
+  $('flipBtn').textContent = `隔日沖 ${fl.length} 個分點 ▾`;
+  $('flipBox').innerHTML = fl.length ? `<p>前一個交易日，隔日沖分點名單裡大買這檔的分點（張數是用金額 ÷ 收盤價估算）</p><ul>` +
+    fl.map(f => `<li>${esc(f.br)}：買超約 ${Number(f.lots).toLocaleString('zh-TW')} 張（${Number(f.amt).toLocaleString('zh-TW')} 萬元），約占當天成交量 ${Number(f.sh)}%</li>`).join('') + '</ul>' : '';
   syncControls(); render();
 }
 
@@ -441,25 +517,22 @@ function doFill(o, px, pos) {
   flash(`${o.side === 'B' ? '買進' : '賣出'} ${o.qty} 張成交，價格 ${fmt(px, px < 10 ? 2 : px < 50 ? 2 : 1)}`, false);
   saveRec();
 }
-function placeOrder() {
+function placeOrder(side = S.side, type = S.type, qty = Math.floor(Number($('inQty').value)), px = type === 'L' ? Number($('inPrice').value) : null) {
   if (S.pos >= NMIN) return flash('已經收盤，不能再下單', true);
-  const qty = Math.floor(Number($('inQty').value));
   if (!(qty >= 1 && qty <= 499)) return flash('張數請填 1 到 499', true);
   const P = curPrice() ?? stk.y;
-  let px = null;
-  if (S.type === 'L') {
-    px = Number($('inPrice').value);
+  if (type === 'L') {
     if (!(px > 0)) return flash('請填限價', true);
-    const r = rt(px); if (Math.abs(r - px) > 1e-9) { px = r; $('inPrice').value = r; }
+    const r = rt(px); if (Math.abs(r - px) > 1e-9) px = r;
     if (stk.u && px > stk.u + 1e-9) return flash(`價格超過漲停 ${stk.u}`, true);
     if (stk.w && px < stk.w - 1e-9) return flash(`價格低於跌停 ${stk.w}`, true);
   }
-  const opq = openQty(S.acct, S.side, qty), ref = px ?? P;
+  const opq = openQty(S.acct, side, qty), ref = px ?? P;
   if (opq > 0 && ref) {
     const pend = S.orders.filter(o => o.st === 'wait').reduce((s, o) => s + (o.px ?? P) * openQty(S.acct, o.side, o.qty) * LOT, 0);
     if (ref * opq * LOT * 1.01 + feeOf(ref * opq * LOT) + pend > avail(S.acct, P)) return flash('可用資金不夠（含其他委託）', true);
   }
-  const o = {id: ++S.oid, side: S.side, type: S.type, qty, px, pos: S.pos, t: timeStr(S.pos), st: 'wait', next: false};
+  const o = {id: ++S.oid, side, type, qty, px, pos: S.pos, t: timeStr(S.pos), st: 'wait', next: false};
   if (o.type === 'M') o.next = true;
   else if (P != null && (o.side === 'B' ? P <= px : P >= px)) o.next = true; // 送出時已經比限價好：等下一分鐘開盤
   if (S.pos === 0) o.pos = -1; // 開盤前送出：09:00 開盤就處理
@@ -472,8 +545,21 @@ function timeStr(pos) {
   const i = Math.floor(Math.max(0, pos)), s = Math.min(59, Math.floor((pos - i) * 60));
   return MINS[i] + ':' + String(s).padStart(2, '0');
 }
-let flashT = 0;
-function flash(t, err) { const m = $('ordMsg'); m.textContent = t; m.className = 'msg ' + (err ? 'err' : 'ok'); clearTimeout(flashT); flashT = setTimeout(() => { m.textContent = ''; }, 6000); }
+let flashT = 0, flashUntil = 0;
+function flash(t, err) {
+  const m = $('ordMsg'); m.textContent = t; m.className = 'msg ' + (err ? 'err' : 'ok');
+  const h = $('holdLine'); h.textContent = t; h.className = 'hold ' + (err ? 'err' : 'ok'); flashUntil = Date.now() + 3500;
+  clearTimeout(flashT); flashT = setTimeout(() => { m.textContent = ''; flashUntil = 0; holdLine(); }, 3600);
+}
+function setHTML(el, h) { if (el._h !== h) { el.innerHTML = h; el._h = h; } }
+function holdLine() {
+  if (Date.now() < flashUntil) return;
+  const A = S.acct, P = curPrice() ?? stk.y, h = $('holdLine');
+  h.className = 'hold';
+  if (!A.q) { h.innerHTML = `目前沒有持股・已實現 <b class="${cls(A.real)}">${money(A.real)}</b> 元`; return; }
+  const ur = unreal(A, P, S.pos >= NMIN);
+  h.innerHTML = `持有 <b>${A.q > 0 ? '多' : '空'} ${Math.abs(A.q)} 張</b>・成本 <b>${fmt(A.avg)}</b>・未實現 <b class="${cls(ur)}">${money(ur)}</b> 元`;
+}
 
 // ---------- 畫面 ----------
 function syncControls() {
@@ -481,7 +567,8 @@ function syncControls() {
   $('btnPlay').disabled = S.pos >= NMIN;
   $('btnStep').disabled = S.pos >= NMIN;
   $('speedSeg').innerHTML = SPEEDS.map(v => `<button type="button" data-v="${v}" aria-pressed="${v === S.speed}">${v} 倍</button>`).join('');
-  for (const id of ['viewSeg', 'sideSeg', 'typeSeg']) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === {viewSeg: S.view, sideSeg: S.side, typeSeg: S.type}[id]));
+  for (const id of ['viewSeg', 'sideSeg', 'typeSeg', 'listSeg']) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === {viewSeg: S.view, sideSeg: S.side, typeSeg: S.type, listSeg: listF}[id]));
+  for (const id of ['barBuy', 'barSell']) $(id).setAttribute('aria-disabled', String(S.pos >= NMIN));
   $('priceRow').hidden = S.type !== 'L';
   $('btnReveal').hidden = !S.hide || S.revealed;
   $('hideName').checked = S.hide;
@@ -491,7 +578,7 @@ function render() {
   $('clock').textContent = timeStr(S.pos);
   $('seek').value = Math.floor(S.pos);
   const nm = hidden() ? '（名稱已隱藏）' : `${stk.code} ${stk.name}`;
-  const tt = {line: '走勢圖（每分鐘收盤價）', k1: '1分K（每根 K 棒＝1 分鐘）', k5: '5分K（每根 K 棒＝5 分鐘）'}[S.view];
+  const tt = {line: '走勢圖（每分鐘收盤價）', k1: '1分K（每根 K 棒＝1 分鐘）', k5: '5分K（每根 K 棒＝5 分鐘）', k60: '60分K（每根 K 棒＝1 小時）', kd: '日K（每根 K 棒＝1 天）'}[S.view];
   $('chartTitle').textContent = `${nm}　${tt}`;
   const sh = shown(), lastB = sh[sh.length - 1];
   const vol = sh.reduce((s, b) => s + b[5], 0), hi = sh.length ? Math.max(...sh.map(b => b[2])) : null, lo = sh.length ? Math.min(...sh.map(b => b[3])) : null;
@@ -508,18 +595,18 @@ function render() {
 function renderBook(P) {
   const q = bookNow(), i = Math.floor(S.pos);
   $('bookTime').textContent = q ? `${MINS[Math.min(i, NMIN) - 1]} 那一分鐘最後一刻` : '第一分鐘結束後出現';
-  if (!q) { $('book').innerHTML = '<tr><td class="empty">還沒開盤</td></tr>'; return; }
+  if (!q) { setHTML($('book'), '<tr><td class="empty">還沒開盤</td></tr>'); return; }
   const bp = q.slice(0, 5), bv = q.slice(5, 10), ap = q.slice(10, 15), av = q.slice(15, 20);
   const mx = Math.max(1, ...bv.filter(Boolean), ...av.filter(Boolean));
   const c = p => p == null || !stk.y ? '' : cls(p - stk.y);
   let h = '<tr><th style="text-align:right">委買量</th><th style="text-align:right">委買價</th><th class="lv" style="text-align:center">檔</th><th style="text-align:left">委賣價</th><th style="text-align:left">委賣量</th></tr>';
   for (let j = 0; j < 5; j++) {
     h += `<tr><td class="bid" style="text-align:right">${bv[j] ? `<i class="vb" style="width:${bv[j] / mx * 100}%"></i>` : ''}<span>${bv[j] ?? '—'}</span></td>` +
-      `<td class="${c(bp[j])}" style="text-align:right">${bp[j] == null ? '—' : fmt(bp[j])}</td><td class="lv">${j + 1}</td>` +
-      `<td class="${c(ap[j])}" style="text-align:left">${ap[j] == null ? '—' : fmt(ap[j])}</td>` +
+      `<td class="${c(bp[j])}" style="text-align:right">${bp[j] == null ? '—' : `<button class="px" type="button" data-px="${bp[j]}">${fmt(bp[j])}</button>`}</td><td class="lv">${j + 1}</td>` +
+      `<td class="${c(ap[j])}" style="text-align:left">${ap[j] == null ? '—' : `<button class="px" type="button" data-px="${ap[j]}">${fmt(ap[j])}</button>`}</td>` +
       `<td class="ask" style="text-align:left">${av[j] ? `<i class="vb" style="width:${av[j] / mx * 100}%"></i>` : ''}<span>${av[j] ?? '—'}</span></td></tr>`;
   }
-  $('book').innerHTML = h;
+  setHTML($('book'), h);
 }
 function renderOrders(P) {
   const A = S.acct, closed = S.pos >= NMIN, ur = unreal(A, P ?? stk.y, closed), tot = A.real + ur;
@@ -532,14 +619,38 @@ function renderOrders(P) {
     ['可用資金', Math.round(avail(A, P ?? stk.y)).toLocaleString('zh-TW'), ''],
   ].map(([k, v, c]) => `<div><span>${k}</span><b class="${c}">${v}</b></div>`).join('');
   const pend = S.orders.filter(o => o.st === 'wait');
-  $('pendBox').innerHTML = pend.length ? `<table><tr><th>送出時間</th><th>方向</th><th>種類</th><th>價格</th><th>張數</th><th>狀態</th><th></th></tr>` +
+  holdLine();
+  setHTML($('pendBox'), pend.length ? `<table><tr><th>送出時間</th><th>方向</th><th>種類</th><th>價格</th><th>張數</th><th>狀態</th><th></th></tr>` +
     pend.map(o => `<tr><td>${o.t}</td><td class="${o.side === 'B' ? 'up' : 'dn'}">${o.side === 'B' ? '買進' : '賣出'}</td><td>${o.type === 'M' ? '市價' : '限價'}</td><td>${o.px == null ? '—' : fmt(o.px)}</td><td>${o.qty}</td><td>${o.next ? '等下一分鐘開盤' : '等價格碰到'}</td><td><button class="xbtn" type="button" data-cancel="${o.id}">取消</button></td></tr>`).join('') + '</table>'
-    : '<p class="empty">沒有委託中的單。</p>';
+    : '<p class="empty">沒有委託中的單。</p>');
   const canc = S.orders.filter(o => o.st === 'cancel');
-  $('fillBox').innerHTML = (S.fills.length ? `<table><tr><th>成交時間</th><th>方向</th><th>價格</th><th>張數</th><th>手續費</th><th>交易稅</th><th>這筆實現損益</th></tr>` +
+  setHTML($('fillBox'), (S.fills.length ? `<table><tr><th>成交時間</th><th>方向</th><th>價格</th><th>張數</th><th>手續費</th><th>交易稅</th><th>這筆實現損益</th></tr>` +
     S.fills.map(f => `<tr><td>${f.t}</td><td class="${f.side === 'B' ? 'up' : 'dn'}">${f.side === 'B' ? '買進' : '賣出'}${f.type === 'M' ? '（市價）' : '（限價）'}</td><td>${fmt(f.px)}</td><td>${f.qty}</td><td>${f.fee}</td><td>${f.tax}</td><td class="${cls(f.pnl)}">${f.pnl ? money(f.pnl) : '—'}</td></tr>`).join('') + '</table>'
     : '<p class="empty">還沒有成交。</p>') +
-    (canc.length ? `<p class="mu" style="font-size:12.5px">已取消 ${canc.length} 筆：${canc.map(o => `${o.t} ${o.side === 'B' ? '買' : '賣'} ${o.qty} 張（${esc(o.why || '自己取消')}）`).join('、')}</p>` : '');
+    (canc.length ? `<p class="mu" style="font-size:12.5px">已取消 ${canc.length} 筆：${canc.map(o => `${o.t} ${o.side === 'B' ? '買' : '賣'} ${o.qty} 張（${esc(o.why || '自己取消')}）`).join('、')}</p>` : ''));
+}
+
+// ---------- 日K／60分K：過去的資料接上今天播到目前為止的 K 棒 ----------
+const md = d => /^\d{4}-\d\d-\d\d$/.test(d || '') ? `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` : '今天';
+function longBars(sh) {
+  const today = day.date, out = [];
+  const mk = (label, o, h, l, c, v, d, t, td) => { const a = [label, o, h, l, c, v]; a.d = d; a.t = t; a.today = td; return a; };
+  if (S.view === 'kd') {
+    for (const b of stk.dk || []) if (b[0] < today || day.sample) out.push(mk(md(b[0]), b[1], b[2], b[3], b[4], b[5], b[0], '', false));
+    if (sh.length) out.push(mk(md(today), sh[0][1], Math.max(...sh.map(b => b[2])), Math.min(...sh.map(b => b[3])), sh[sh.length - 1][4], sh.reduce((a, b) => a + b[5], 0), today, '', true));
+    return out.slice(-61);
+  }
+  for (const b of stk.h60 || []) if (b[0] < today) out.push(mk(`${md(b[0])} ${b[1]}`, b[2], b[3], b[4], b[5], b[6], b[0], b[1], false));
+  const g = {};
+  for (const b of sh) { if (!b[5] && !g[b[0].slice(0, 2)]) continue; const hh = b[0].slice(0, 2); const x = g[hh]; if (!x) g[hh] = [b[1], b[2], b[3], b[4], b[5]]; else { x[1] = Math.max(x[1], b[2]); x[2] = Math.min(x[2], b[3]); x[3] = b[4]; x[4] += b[5]; } }
+  for (const hh of Object.keys(g).sort()) { const x = g[hh]; out.push(mk(`${md(today)} ${hh}:00`, x[0], x[1], x[2], x[3], x[4], today, hh + ':00', true)); }
+  return out.slice(-100);
+}
+function longTicks(series) {
+  const out = [];
+  if (S.view === 'kd') { series.forEach((b, i) => { if (i % 10 === 0 || b.today) out.push([i, b.today ? '今天' : md(b.d)]); }); return out; }
+  series.forEach((b, i) => { if (i === 0 || b.d !== series[i - 1].d) out.push([i, b.today ? '今天' : md(b.d)]); });
+  return out;
 }
 
 // ---------- 圖 ----------
@@ -552,10 +663,11 @@ function draw() {
   const L = 62, R = S.view === 'line' ? 62 : 16, T = 14, B = 44, gap = 26;
   const pw = W - L - R, ph = (H - T - B - gap) * 0.72, vh = (H - T - B - gap) * 0.28, vy = T + ph + gap;
   const sh = shown(), y = stk.y;
-  const series = S.view === 'k5' ? toK5(sh) : sh;
-  const slots = S.view === 'k5' ? 54 : NMIN;
+  const multi = S.view === 'k60' || S.view === 'kd';
+  const series = S.view === 'k5' ? toK5(sh) : multi ? longBars(sh) : sh;
+  const slots = S.view === 'k5' ? 54 : multi ? Math.max(series.length, 24) : NMIN;
   const xOf = i => L + (i + 0.5) * pw / slots;
-  const idxOf = b => S.view === 'k5' ? Math.floor(MINS.indexOf(b[0]) / 5) : MINS.indexOf(b[0]);
+  const idxOf = b => S.view === 'k5' ? Math.floor(MINS.indexOf(b[0]) / 5) : multi ? series.indexOf(b) : MINS.indexOf(b[0]);
   // 價格範圍
   let lo = Infinity, hi = -Infinity;
   for (const b of series) { lo = Math.min(lo, S.view === 'line' ? b[4] : b[3]); hi = Math.max(hi, S.view === 'line' ? b[4] : b[2]); }
@@ -577,10 +689,12 @@ function draw() {
     if (S.view === 'line') { ctx.textAlign = 'left'; ctx.fillText(((p - y) / y * 100 > 0 ? '+' : '') + fmt((p - y) / y * 100) + '%', L + pw + 6, yy); }
   }
   ctx.fillStyle = MUTE; ctx.textAlign = 'center';
-  for (const t of ['09:00', '10:00', '11:00', '12:00', '13:00', '13:30']) {
-    const i = MINS.indexOf(t), x = Math.round(L + (S.view === 'k5' ? Math.min(i / 5, 54) / 54 : (i + 0.5) / NMIN) * pw) + 0.5;
+  const ticks = multi ? longTicks(series) : ['09:00', '10:00', '11:00', '12:00', '13:00', '13:30'].map(t => { const i = MINS.indexOf(t); return [S.view === 'k5' ? Math.min(i / 5, 54) / 54 : (i + 0.5) / NMIN, t]; });
+  let lastX = -99;
+  for (const [f, t] of ticks) {
+    const x = Math.round(L + (multi ? (f + 0.5) / slots : f) * pw) + 0.5;
     ctx.strokeStyle = LINE; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.moveTo(x, vy); ctx.lineTo(x, vy + vh); ctx.stroke();
-    ctx.fillText(t, x, vy + vh + 12);
+    if (x - lastX > 44) { ctx.fillText(t, x, vy + vh + 12); lastX = x; }
   }
   ctx.strokeStyle = '#B9C3BD'; ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1); ctx.strokeRect(L + 0.5, vy + 0.5, pw - 1, vh - 1);
   // 軸標題
@@ -588,7 +702,7 @@ function draw() {
   ctx.save(); ctx.translate(14, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.fillText('股價（元）', 0, 0); ctx.restore();
   ctx.save(); ctx.translate(14, vy + vh / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.fillText('成交量（張）', 0, 0); ctx.restore();
   if (S.view === 'line') { ctx.save(); ctx.translate(W - 10, T + ph / 2); ctx.rotate(Math.PI / 2); ctx.textAlign = 'center'; ctx.fillText('漲跌幅（%，對昨收）', 0, 0); ctx.restore(); }
-  ctx.textAlign = 'center'; ctx.fillText('時間（09:00 開盤 → 13:30 收盤）', L + pw / 2, vy + vh + 30);
+  ctx.textAlign = 'center'; ctx.fillText(S.view === 'kd' ? '日期（過去 60 個交易日，最右邊是播放中的今天）' : S.view === 'k60' ? '日期（每天 5 根：09:00、10:00、11:00、12:00、13:00 開始，最右邊是今天）' : '時間（09:00 開盤 → 13:30 收盤）', L + pw / 2, vy + vh + 30);
   // 量
   const vmax = Math.max(1, ...series.map(b => b[5]));
   ctx.textAlign = 'right'; ctx.fillText(Math.round(vmax).toLocaleString('zh-TW'), L - 6, vy + 6);
@@ -621,7 +735,9 @@ function draw() {
   }
   // 自己的成交點
   for (const f of S.fills) {
-    const i = S.view === 'k5' ? Math.min(53, Math.floor(Math.min(f.pos, NMIN - 1) / 5)) : Math.min(NMIN - 1, Math.floor(f.pos));
+    let i = S.view === 'k5' ? Math.min(53, Math.floor(Math.min(f.pos, NMIN - 1) / 5)) : Math.min(NMIN - 1, Math.floor(f.pos));
+    if (S.view === 'kd') i = series.length - 1;
+    if (S.view === 'k60') { const hh = MINS[Math.min(NMIN - 1, Math.floor(f.pos))].slice(0, 2); i = series.findIndex(b => b.today && b.t.slice(0, 2) === hh); if (i < 0) continue; }
     const x = xOf(i), yy = yOf(f.px), buy = f.side === 'B';
     ctx.fillStyle = buy ? UP : DN; ctx.strokeStyle = '#fff'; ctx.beginPath();
     if (buy) { ctx.moveTo(x, yy + 3); ctx.lineTo(x - 6, yy + 13); ctx.lineTo(x + 6, yy + 13); }
@@ -635,12 +751,12 @@ function draw() {
   }
   // 滑鼠位置
   if (hoverX != null) {
-    const slot = Math.floor((hoverX - L) / pw * slots), b = series.find(s => idxOf(s) === slot);
+    const slot = Math.floor((hoverX - L) / pw * slots), b = multi ? series[slot] : series.find(s => idxOf(s) === slot);
     const tip = $('tip');
     if (b) {
       const x = xOf(slot); ctx.strokeStyle = '#9AA5A2'; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, vy + vh); ctx.stroke();
       const c = b[4] - y;
-      tip.innerHTML = `<b>${b[0]}${S.view === 'k5' ? ' 起 5 分鐘' : ''}</b><br>開 ${fmt(b[1])}　高 ${fmt(b[2])}<br>低 ${fmt(b[3])}　收 <span class="${cls(c)}">${fmt(b[4])}</span><br>量 ${b[5].toLocaleString('zh-TW')} 張`;
+      tip.innerHTML = `<b>${esc(b[0])}${S.view === 'k5' ? ' 起 5 分鐘' : S.view === 'k60' ? ' 起 1 小時' : ''}${b.today ? '（今天，播到目前為止）' : ''}</b><br>開 ${fmt(b[1])}　高 ${fmt(b[2])}<br>低 ${fmt(b[3])}　收 <span class="${cls(c)}">${fmt(b[4])}</span><br>量 ${b[5].toLocaleString('zh-TW')} 張`;
       tip.hidden = false; tip.style.left = Math.min(W - 160, x + 12) + 'px'; tip.style.top = (T + 6) + 'px';
     } else tip.hidden = true;
   }
@@ -718,11 +834,32 @@ $('seek').addEventListener('input', e => {
   if (v < S.pos) S.pos = v; else setPos(v);
   syncControls(); render();
 });
-$('btnOrder').addEventListener('click', placeOrder);
+$('btnOrder').addEventListener('click', () => placeOrder());
+$('flipBtn').addEventListener('click', () => { const open = $('flipBox').hidden; $('flipBox').hidden = !open; $('flipBtn').setAttribute('aria-expanded', String(open)); $('flipBtn').textContent = `隔日沖 ${(stk.flip || []).length} 個分點 ${open ? '▴' : '▾'}`; });
+const barQ = () => Math.floor(Number($('barQty').value));
+const syncQty = (v, from) => { v = Math.max(1, Math.min(499, Math.floor(Number(v)) || 1)); if (from !== 'bar') $('barQty').value = v; if (from !== 'form') $('inQty').value = v; estimate(); };
+$('barBuy').addEventListener('click', () => placeOrder('B', 'M', barQ(), null));
+$('barSell').addEventListener('click', () => placeOrder('S', 'M', barQ(), null));
+$('barUp').addEventListener('click', () => syncQty(barQ() + 1));
+$('barDn').addEventListener('click', () => syncQty(barQ() - 1));
+$('barQty').addEventListener('change', e => syncQty(e.target.value));
+$('barQty').addEventListener('input', e => { if (Number(e.target.value) >= 1) syncQty(e.target.value, 'bar'); });
+let sheetPx = null;
+$('book').addEventListener('click', e => {
+  const b = e.target.closest('[data-px]'); if (!b) return;
+  sheetPx = Number(b.dataset.px);
+  $('pxText').textContent = `用 ${fmt(sheetPx)} 掛限價單，${barQ()} 張`;
+  $('pxSheet').hidden = false; $('pxBuy').focus();
+});
+const closeSheet = () => { $('pxSheet').hidden = true; sheetPx = null; };
+$('pxBuy').addEventListener('click', () => { const p = sheetPx; closeSheet(); placeOrder('B', 'L', barQ(), p); });
+$('pxSell').addEventListener('click', () => { const p = sheetPx; closeSheet(); placeOrder('S', 'L', barQ(), p); });
+$('pxNo').addEventListener('click', closeSheet);
+$('listSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; listF = b.dataset.v; fillStocks(); $('selStk').value = stk.code; syncControls(); });
 $('pendBox').addEventListener('click', e => { const b = e.target.closest('[data-cancel]'); if (!b) return; const o = S.orders.find(x => x.id === Number(b.dataset.cancel)); if (o && o.st === 'wait') { o.st = 'cancel'; o.why = '自己取消'; render(); } });
-$('qtyUp').addEventListener('click', () => { $('inQty').value = Math.min(499, (Number($('inQty').value) || 0) + 1); estimate(); });
-$('qtyDn').addEventListener('click', () => { $('inQty').value = Math.max(1, (Number($('inQty').value) || 2) - 1); estimate(); });
-$('inQty').addEventListener('input', estimate); $('inPrice').addEventListener('input', estimate);
+$('qtyUp').addEventListener('click', () => syncQty((Number($('inQty').value) || 0) + 1));
+$('qtyDn').addEventListener('click', () => syncQty((Number($('inQty').value) || 2) - 1));
+$('inQty').addEventListener('input', e => { if (Number(e.target.value) >= 1) syncQty(e.target.value, 'form'); else estimate(); }); $('inPrice').addEventListener('input', estimate);
 $('useBid').addEventListener('click', () => { const q = bookNow(); if (q && q[0]) { $('inPrice').value = q[0]; estimate(); } });
 $('useAsk').addEventListener('click', () => { const q = bookNow(); if (q && q[10]) { $('inPrice').value = q[10]; estimate(); } });
 $('useLast').addEventListener('click', () => { const p = curPrice(); if (p) { $('inPrice').value = p; estimate(); } });
@@ -749,6 +886,7 @@ $('selDate').addEventListener('change', e => {
 $('recBox').addEventListener('click', e => { const tr = e.target.closest('[data-rec]'); if (!tr) return; selRec = selRec === tr.dataset.rec ? null : tr.dataset.rec; renderRecs(); });
 $('recBox').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('[data-rec]'); if (tr) { selRec = selRec === tr.dataset.rec ? null : tr.dataset.rec; renderRecs(); } } });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('pxSheet').hidden) { closeSheet(); return; }
   if (e.target.closest('input,select,textarea') || !$('dlg').hidden) return;
   if (e.code === 'Space') { e.preventDefault(); play(!S.playing); }
 });
