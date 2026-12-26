@@ -156,7 +156,7 @@ def fetch_day(d, shares=False):
             out[c] = dict(mkt="市", name=r[1].strip(), close=num(r[F("收盤價")]),
                           o=num(r[F("開盤價")]), h=num(r[F("最高價")]), l=num(r[F("最低價")]),
                           diff=num(r[F("漲跌價差")]) * (-1 if sign == "-" else 1),
-                          vol=num(r[F("成交股數")]) / 1000, lots=sh.get(c))
+                          vol=num(r[F("成交股數")]) / 1000, lots=sh.get(c), amt=num(r[F("成交金額")]) / 1e8)
     ot = o["tables"][0]
     G = lambda n: idx(ot["fields"], n)  # noqa: E731
     for r in ot["data"]:
@@ -165,13 +165,14 @@ def fetch_day(d, shares=False):
             out[c] = dict(mkt="櫃", name=r[1].strip(), close=num(r[G("收盤")]),
                           o=num(r[G("開盤")]), h=num(r[G("最高")]), l=num(r[G("最低")]),
                           diff=num(str(r[G("漲跌")]).replace(" ", "")),
-                          vol=num(r[G("成交股數")]) / 1000, lots=num(r[G("發行股數")]) / 1000)
+                          vol=num(r[G("成交股數")]) / 1000, lots=num(r[G("發行股數")]) / 1000,
+                          amt=num(r[G("成交金額(元)")]) / 1e8)
     return out
 
 
 DAILY = DATA / "daily"   # 盤後資料快取（每天一個檔，留最近 KEEP_DAILY 個交易日）
 KEEP_DAILY = 90
-FIELDS = ["mkt", "name", "o", "h", "l", "close", "diff", "vol", "lots"]
+FIELDS = ["mkt", "name", "o", "h", "l", "close", "diff", "vol", "lots", "amt"]   # amt：成交值（億元）
 
 
 def _clean(v):
@@ -184,7 +185,7 @@ def load_cache(d):
         return None
     try:
         rows = json.loads(p.read_text("utf-8"))["rows"]
-        return {c: {k: (float("nan") if v is None and k not in ("lots",) else v) for k, v in zip(FIELDS, r)}
+        return {c: {k: (float("nan") if v is None and k not in ("lots", "amt") else v) for k, v in zip(FIELDS, r)}
                 for c, r in rows.items()}
     except Exception:  # noqa: BLE001
         return None

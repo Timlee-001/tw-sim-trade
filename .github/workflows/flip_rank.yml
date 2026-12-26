@@ -1,0 +1,42 @@
+name: 每月重算隔日沖分點名單
+
+# 和 tw-margin-report 的「隔日沖大戶」同一天、同一套算法：每月 2 日 03:17（台北）重算 data/flip_brokers.json，約 70～90 分鐘。
+# 手動執行：Actions → 本工作流程 → Run workflow（勾選「試算」只用最近 15 天，不動名單）。
+on:
+  schedule:
+    - cron: "17 19 1 * *"    # 台北每月 2 日 03:17
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "試算（只用最近 15 個交易日，不動名單）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flip-rank
+  cancel-in-progress: false
+
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q requests
+      - name: 重算名單
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test }}" = "true" ]; then python flip_rank.py --test; else python flip_rank.py; fi
+      - name: 存回 repository
+        if: always()
+        run: |
+          git config user.name "flip-rank-bot"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir -p reports && git add -A data/flip_brokers.json data/daily reports
+          git diff --cached --quiet && exit 0
+          git commit -m "隔日沖分點名單 $(TZ=Asia/Taipei date +'%F %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push && break; git rebase --abort 2>/dev/null; sleep 5; done
