@@ -805,7 +805,7 @@ cv.addEventListener('touchmove', e => {
 const endPress = () => { clearTimeout(pressT); touch0 = null; if (pressing) { pressing = false; hoverX = null; $('tip').hidden = true; draw(); } };
 cv.addEventListener('touchend', endPress); cv.addEventListener('touchcancel', endPress);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-const ro = new ResizeObserver(() => draw()); ro.observe(cv);
+const ro = new ResizeObserver(() => stk && draw()); ro.observe(cv);
 
 // ---------- 雲端練習紀錄 ----------
 let db = null, uid = null, saving = false, again = false, recs = [];

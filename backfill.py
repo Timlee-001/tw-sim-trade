@@ -89,6 +89,17 @@ def clean(vols, f5, total):
     return fixed
 
 
+def fix_hours(h60, dk):
+    """60 分 K：某天加總比官方全天量多（Yahoo 的累計量錯誤）時，把最大那根改成官方量減掉其他根。"""
+    day_vol = {b[0]: b[5] for b in dk}
+    for d in {b[0] for b in h60} & set(day_vol):
+        bs = [b for b in h60 if b[0] == d]
+        if sum(b[6] for b in bs) > day_vol[d] * 1.03 + 5:
+            x = max(bs, key=lambda b: (b[6], b[1]))
+            x[6] = max(0, day_vol[d] - sum(b[6] for b in bs if b is not x))
+    return h60
+
+
 def main():
     day = dt.date.fromisoformat(sys.argv[1])
     if not R.is_trading(day) or day >= R.now().date():
@@ -186,7 +197,7 @@ def main():
         h60 = []
         for d in sorted({x[0] for x in m5} & past):
             h60 += [[d] + b for b in R.hour_bars([[x[1], *x[2:6], round(x[6] / 1000)] for x in m5 if x[0] == d])]
-        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=h60, miss=round(miss / total * 100), y=y, u=u, w=w, k=k, q=[])
+        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=fix_hours(h60, R.daily_k(c, hist)), miss=round(miss / total * 100), y=y, u=u, w=w, k=k, q=[])
         row["h60"], row["dk"] = len(h60), len(s["dk"])
         out.append(s)
 
