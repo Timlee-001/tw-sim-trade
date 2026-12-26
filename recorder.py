@@ -1,12 +1,15 @@
-"""台股模擬交易練習：每天記錄 20 檔熱門股的 1 分 K 與五檔
+"""台股模擬交易練習：每天記錄 60 檔熱門股的 1 分 K 與五檔
 
 每個交易日由 GitHub Actions 定時啟動（08:20，08:40 備援），步驟：
-  1. 開盤前選股（前一交易日資料，上市＋上櫃個股，不含 ETF，收盤 ≥ 10 元）：
-     - 週轉率前 10：前一日成交張數 ÷ 發行張數；另需前一日成交 ≥ 1,000 張
-     - 均量倍數前 10：前一日成交張數 ÷ 再往前 5 個交易日平均量；
+  1. 開盤前選股（前一交易日資料，上市＋上櫃個股，不含 ETF，收盤 ≥ 10 元、成交 ≥ 1,000 張）：
+     - 週轉率前 20：前一日成交張數 ÷ 發行張數
+     - 均量比前 20：前一日成交張數 ÷ 再往前 5 個交易日平均量；
        另需再往前 10 個交易日平均量 ≥ 1,000 張（和每日盤勢彙整「均量比」同一套股票池）
-     - 兩份名單重複的股票兩邊都標記，均量倍數名單往下補到滿 10 檔，每天固定 20 檔
-  2. 09:00～13:30 每 10 秒向證交所基本市況報導網站（mis.twse.com.tw）抓 20 檔即時報價，
+     - 爆大量前 20：和每日盤勢彙整「爆量」同條件（漲幅 > 5%、成交 > 1,500 張、
+       量 ≥ 前 5 日均量 1.5 倍、收盤 < 500 元），依量比排序
+     - 依序選：週轉率 → 均量比 → 爆大量，前面選過的往下補，每天固定 60 檔；
+       爆大量符合條件的不夠時，用均量比名單接著往下補（標「爆大量補位」）
+  2. 09:00～13:30 每 10 秒向證交所基本市況報導網站（mis.twse.com.tw）抓即時報價（每次分兩批，各 30 檔），
      合成 1 分 K（開高低收、成交張數），並記下每分鐘最後一刻的五檔買賣價量
   3. 存到 data/YYYYMMDD.json，並更新 data/index.json；盤中每 30 分鐘存回 GitHub 一次
 
@@ -34,10 +37,11 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
                     "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
       "Accept": "application/json, text/plain, */*"}
 MIS_UA = dict(UA, Referer="https://mis.twse.com.tw/stock/index.jsp")
-TOP = 10            # 每份名單幾檔
+TOP = 20            # 每份名單幾檔
+SURGE_PCT, SURGE_VOL, SURGE_RATIO, SURGE_PMAX = 5.0, 1500, 1.5, 500  # 爆大量：和每日盤勢彙整「爆量」同條件
 MIN_CLOSE = 10      # 收盤價下限（元）
-MIN_VOL = 1000      # 週轉率名單：前一日成交張數下限
-MIN_AVG10 = 1000    # 均量倍數名單：再往前 10 日均量下限
+MIN_VOL = 1000      # 週轉率、爆大量名單：前一日成交張數下限
+MIN_AVG10 = 1000    # 均量比名單：再往前 10 日均量下限
 POLL = 10           # 幾秒抓一次
 PUSH_EVERY = 30     # 盤中幾分鐘存回 GitHub 一次
 START, END = dt.time(9, 0), dt.time(13, 30)
@@ -148,7 +152,9 @@ def fetch_day(d, shares=False):
     for r in vt["data"]:
         c = r[0].strip()
         if STOCK.match(c):
+            sign = re.sub(r"<[^>]+>", "", r[F("漲跌(+/-)")] or "").strip()
             out[c] = dict(mkt="市", name=r[1].strip(), close=num(r[F("收盤價")]),
+                          diff=num(r[F("漲跌價差")]) * (-1 if sign == "-" else 1),
                           vol=num(r[F("成交股數")]) / 1000, lots=sh.get(c))
     ot = o["tables"][0]
     G = lambda n: idx(ot["fields"], n)  # noqa: E731
@@ -156,6 +162,7 @@ def fetch_day(d, shares=False):
         c = r[0].strip()
         if STOCK.match(c):
             out[c] = dict(mkt="櫃", name=r[1].strip(), close=num(r[G("收盤")]),
+                          diff=num(str(r[G("漲跌")]).replace(" ", "")),
                           vol=num(r[G("成交股數")]) / 1000, lots=num(r[G("發行股數")]) / 1000)
     return out
 
@@ -176,7 +183,9 @@ def history(today, need=11):
 
 
 def pick(hist):
-    """hist：由近到遠的 [(日期, {代號: dict})]，至少 11 天。回傳 (股票清單, 說明)。"""
+    """hist：由近到遠的 [(日期, {代號: dict})]，至少 11 天。回傳 (股票清單, 說明)。
+    三份名單各取前 20：週轉率 → 均量比 → 爆大量，前面已選過的往下補，固定 60 檔。
+    爆大量符合條件的不夠 20 檔時，用均量比名單接著往下補（標「補位」）。"""
     d1, q1 = hist[0]
     prev5 = [q for _, q in hist[1:6]]
     prev10 = [q for _, q in hist[1:11]]
@@ -185,42 +194,67 @@ def pick(hist):
         v = [q[c]["vol"] for q in days if c in q and q[c]["vol"] == q[c]["vol"]]
         return sum(v) / len(v) if len(v) == len(days) else None
 
-    turn, ratio = [], []
+    turn, ratio, surge = [], [], []
     for c, r in q1.items():
         if not (r["close"] == r["close"] and r["close"] >= MIN_CLOSE and r["vol"] == r["vol"]):
             continue
+        a5, a10 = avg(c, prev5), avg(c, prev10)
         if r.get("lots") and r["lots"] > 0 and r["vol"] >= MIN_VOL:
             turn.append((r["vol"] / r["lots"] * 100, c))
-        a5, a10 = avg(c, prev5), avg(c, prev10)
         if a5 and a10 and a10 >= MIN_AVG10:
             ratio.append((r["vol"] / a5, c))
-    turn.sort(reverse=True)
-    ratio.sort(reverse=True)
+        base = r["close"] - (r.get("diff") if r.get("diff") == r.get("diff") else float("nan"))
+        if a5 and base == base and base > 0 and r["vol"] >= MIN_VOL:
+            pct = r["diff"] / base * 100
+            if pct > SURGE_PCT and r["vol"] > SURGE_VOL and r["vol"] >= SURGE_RATIO * a5 and r["close"] < SURGE_PMAX:
+                surge.append((r["vol"] / a5, c))
+    for x in (turn, ratio, surge):
+        x.sort(reverse=True)
     T = {c: (i, v) for i, (v, c) in enumerate(turn, 1)}
     R = {c: (i, v) for i, (v, c) in enumerate(ratio, 1)}
+    U = {c: (i, v) for i, (v, c) in enumerate(surge, 1)}
 
-    chosen = [c for _, c in turn[:TOP]]
-    extra = []
-    for _, c in ratio:
-        if len(extra) >= TOP:
-            break
-        if c not in chosen:
-            extra.append(c)
-    chosen += extra
+    chosen, lists = [], {}
+
+    def take(ranked, name, fill=None):
+        got = []
+        for _, c in ranked:
+            if len(got) >= TOP:
+                break
+            if c not in chosen:
+                got.append(c)
+                chosen.append(c)
+                lists[c] = name
+        if fill and len(got) < TOP:
+            for _, c in fill:
+                if len(got) >= TOP:
+                    break
+                if c not in chosen:
+                    got.append(c)
+                    chosen.append(c)
+                    lists[c] = name
+        return got
+
+    take(turn, "turnover")
+    take(ratio, "volratio")
+    take(surge, "surge", fill=ratio)
     stocks = []
     for c in chosen:
         r = q1[c]
         src = []
-        if c in T and T[c][0] <= TOP:
+        if c in T and (T[c][0] <= TOP or lists[c] == "turnover"):
             src.append(f"週轉率第{T[c][0]}名")
-        if c in R and (c in extra or R[c][0] <= TOP):
-            src.append(f"均量倍數第{R[c][0]}名")
-        stocks.append(dict(code=c, name=r["name"], mkt=r["mkt"], src=src,
-                           list="turnover" if c in chosen[:TOP] else "volratio",
+        if c in R and (R[c][0] <= TOP or lists[c] == "volratio"):
+            src.append(f"均量比第{R[c][0]}名")
+        if c in U and (U[c][0] <= TOP or lists[c] == "surge"):
+            src.append(f"爆大量第{U[c][0]}名")
+        if lists[c] == "surge" and c not in U:
+            src.append("爆大量補位")
+        stocks.append(dict(code=c, name=r["name"], mkt=r["mkt"], src=src, list=lists[c],
                            pvol=round(r["vol"]), pclose=r["close"],
                            turn=round(T[c][1], 2) if c in T else None,
                            ratio=round(R[c][1], 2) if c in R else None))
-    info = dict(base=d1.isoformat(), turn_pool=len(turn), ratio_pool=len(ratio))
+    info = dict(base=d1.isoformat(), turn_pool=len(turn), ratio_pool=len(ratio), surge_pool=len(surge))
     return stocks, info
 
 
@@ -231,12 +265,23 @@ def split5(s, f=fnum):
     return out + [None] * (5 - len(out))
 
 
+BATCH = 30   # 一次抓幾檔（60 檔分兩次）
+
+
 def mis(sess, stocks):
-    ex = "|".join(f"{'tse' if s['mkt'] == '市' else 'otc'}_{s['code']}.tw" for s in stocks)
-    url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&ex_ch={ex}&_={int(time.time() * 1000)}"
-    r = sess.get(url, headers=MIS_UA, timeout=(5, 15))
-    r.raise_for_status()
-    return r.json().get("msgArray", [])
+    out = []
+    for i in range(0, len(stocks), BATCH):
+        ex = "|".join(f"{'tse' if s['mkt'] == '市' else 'otc'}_{s['code']}.tw" for s in stocks[i:i + BATCH])
+        url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&ex_ch={ex}&_={int(time.time() * 1000)}"
+        try:
+            r = sess.get(url, headers=MIS_UA, timeout=(5, 8))
+            r.raise_for_status()
+            out += r.json().get("msgArray", [])
+        except Exception as e:  # noqa: BLE001
+            print(f"{now():%H:%M:%S} 第 {i // BATCH + 1} 批抓取失敗：{e}", flush=True)
+    if not out:
+        raise RuntimeError("全部批次都失敗")
+    return out
 
 
 def minute_list():
@@ -438,7 +483,7 @@ def main():
         raise RuntimeError(f"盤後資料只抓到 {len(hist)} 天，不夠選股")
     stocks, info = pick(hist)
     for s in stocks:
-        print(s["code"], s["name"], s["mkt"], "、".join(s["src"]), f"週轉率 {s['turn']}%", f"均量倍數 {s['ratio']}",
+        print(s["code"], s["name"], s["mkt"], "、".join(s["src"]), f"週轉率 {s['turn']}%", f"均量比 {s['ratio']}",
               flush=True)
     if only_pick:
         return
