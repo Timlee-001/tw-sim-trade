@@ -1,0 +1,51 @@
+name: 每日盤中記錄（模擬交易用）
+
+# 每個交易日 08:20 自動啟動（08:40 再排一次備援；GitHub 定時有時會晚幾分鐘或漏掉）。
+# 程式先選好 20 檔，等到 09:00 開盤，一直記到 13:30 收盤；非交易日會直接結束。
+# 手動測試：Actions → 本工作流程 → Run workflow，勾選「測試」只選股並抓 1 分鐘。
+on:
+  schedule:
+    - cron: "20 0 * * 1-5"   # 台灣時間 08:20
+    - cron: "40 0 * * 1-5"   # 台灣時間 08:40（備援）
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "測試（只選股並抓 1 分鐘）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests
+      - name: 設定 git
+        run: |
+          git config user.name "record-bot"
+          git config user.email "actions@users.noreply.github.com"
+      - name: 選股並記錄
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test }}" = "true" ]; then
+            python recorder.py --test
+          else
+            python recorder.py
+          fi
+      - name: 存回 repository
+        if: always()
+        run: |
+          git add -A data
+          git diff --cached --quiet && exit 0
+          git commit -m "盤中記錄 $(TZ=Asia/Taipei date +'%F %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push && break; git rebase --abort 2>/dev/null; sleep 3; done

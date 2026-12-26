@@ -1,0 +1,453 @@
+"""台股模擬交易練習：每天記錄 20 檔熱門股的 1 分 K 與五檔
+
+每個交易日由 GitHub Actions 定時啟動（08:20，08:40 備援），步驟：
+  1. 開盤前選股（前一交易日資料，上市＋上櫃個股，不含 ETF，收盤 ≥ 10 元）：
+     - 週轉率前 10：前一日成交張數 ÷ 發行張數；另需前一日成交 ≥ 1,000 張
+     - 均量倍數前 10：前一日成交張數 ÷ 再往前 5 個交易日平均量；
+       另需再往前 10 個交易日平均量 ≥ 1,000 張（和每日盤勢彙整「均量比」同一套股票池）
+     - 兩份名單重複的股票兩邊都標記，均量倍數名單往下補到滿 10 檔，每天固定 20 檔
+  2. 09:00～13:30 每 10 秒向證交所基本市況報導網站（mis.twse.com.tw）抓 20 檔即時報價，
+     合成 1 分 K（開高低收、成交張數），並記下每分鐘最後一刻的五檔買賣價量
+  3. 存到 data/YYYYMMDD.json，並更新 data/index.json；盤中每 30 分鐘存回 GitHub 一次
+
+用法：python recorder.py            正式記錄（非交易日直接結束）
+      python recorder.py --test     測試：不檢查交易日，只選股並抓 1 分鐘，寫 data/test.json
+      python recorder.py --pick     只選股，印出名單
+"""
+import datetime as dt
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import traceback
+
+import requests
+
+TZ = dt.timezone(dt.timedelta(hours=8))
+ROOT = pathlib.Path(__file__).resolve().parent
+DATA = ROOT / "data"
+HOL_FILE = DATA / "holidays.json"
+STOCK = re.compile(r"^[1-9]\d{3}$")   # 四碼個股（00 開頭的 ETF 不算）
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+      "Accept": "application/json, text/plain, */*"}
+MIS_UA = dict(UA, Referer="https://mis.twse.com.tw/stock/index.jsp")
+TOP = 10            # 每份名單幾檔
+MIN_CLOSE = 10      # 收盤價下限（元）
+MIN_VOL = 1000      # 週轉率名單：前一日成交張數下限
+MIN_AVG10 = 1000    # 均量倍數名單：再往前 10 日均量下限
+POLL = 10           # 幾秒抓一次
+PUSH_EVERY = 30     # 盤中幾分鐘存回 GitHub 一次
+START, END = dt.time(9, 0), dt.time(13, 30)
+STOP_AT = dt.time(13, 32)   # 收盤價 13:30 撮合後才出來，多等一下
+
+
+def now():
+    return dt.datetime.now(TZ)
+
+
+def num(s):
+    try:
+        return float(str(s).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def fnum(s):
+    try:
+        v = float(str(s).replace(",", "").strip())
+        return v if v > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def get(url):
+    last = None
+    for i in range(4):
+        try:
+            r = requests.get(url, headers=UA, timeout=40)
+            r.raise_for_status()
+            time.sleep(1.5)  # 避免太密集被擋
+            return r.json()
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(5 * (i + 1))
+    raise RuntimeError(f"抓取失敗：{url}\n{last}")
+
+
+# ---------- 交易日（和 tw-margin-report 的 news.py 同一套） ----------
+def holidays_online(year):
+    try:
+        js = get(f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&date={year}0101")
+        m = re.search(r"(\d{2,4})\s*年", str(js.get("title", "")))
+        if not m or int(m.group(1)) + (1911 if int(m.group(1)) < 1000 else 0) != year:
+            return None
+        out = set()
+        for row in js.get("data", []):
+            d, name = str(row[0]), " ".join(str(x) for x in row[1:])
+            if "開始交易" in name or "最後交易" in name:
+                continue
+            m = re.match(r"(\d{2,4})[-/](\d{1,2})[-/](\d{1,2})", d)
+            if not m:
+                continue
+            y = int(m.group(1))
+            y = y + 1911 if y < 1000 else y
+            if y == year:
+                out.add(dt.date(y, int(m.group(2)), int(m.group(3))))
+        return out or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def holidays_backup(year):
+    try:
+        days = json.loads(HOL_FILE.read_text("utf-8")).get(str(year))
+        return {dt.date.fromisoformat(x) for x in days} if days else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_HOL = {}
+
+
+def is_trading(d):
+    if d.weekday() >= 5:
+        return False
+    if d.year not in _HOL:
+        h = holidays_online(d.year)
+        _HOL[d.year] = h if h is not None else holidays_backup(d.year)
+    h = _HOL[d.year]
+    return True if h is None else d not in h
+
+
+# ---------- 盤後資料（選股用） ----------
+def idx(fields, name):
+    clean = [re.sub(r"<[^>]+>", "", f).strip() for f in fields]
+    return clean.index(name)
+
+
+def fetch_day(d, shares=False):
+    """某交易日上市＋上櫃個股 {代號: dict(mkt, name, close, vol(張), lots(發行張數))}；沒資料回傳 None。"""
+    D, DS, RD = d.strftime("%Y%m%d"), d.strftime("%Y/%m/%d"), f"{d.year - 1911}/{d:%m/%d}"
+    m = get(f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={D}&type=ALLBUT0999&response=json")
+    if m.get("stat") != "OK":
+        return None
+    o = get(f"https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date={DS}&type=EW&response=json")
+    if not o.get("tables") or o["tables"][0].get("date") != RD or not o["tables"][0].get("data"):
+        return None
+    sh = {}
+    if shares:
+        q = get(f"https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date={D}&selectType=ALLBUT0999&response=json")
+        qdata = q.get("data") or (q.get("tables") or [{}])[0].get("data") or []
+        sh = {r[0].strip(): num(r[3]) / 1000 for r in qdata}
+    out = {}
+    vt = next(t for t in m["tables"] if "證券代號" in t.get("fields", []) and "成交股數" in t.get("fields", []))
+    F = lambda n: idx(vt["fields"], n)  # noqa: E731
+    for r in vt["data"]:
+        c = r[0].strip()
+        if STOCK.match(c):
+            out[c] = dict(mkt="市", name=r[1].strip(), close=num(r[F("收盤價")]),
+                          vol=num(r[F("成交股數")]) / 1000, lots=sh.get(c))
+    ot = o["tables"][0]
+    G = lambda n: idx(ot["fields"], n)  # noqa: E731
+    for r in ot["data"]:
+        c = r[0].strip()
+        if STOCK.match(c):
+            out[c] = dict(mkt="櫃", name=r[1].strip(), close=num(r[G("收盤")]),
+                          vol=num(r[G("成交股數")]) / 1000, lots=num(r[G("發行股數")]) / 1000)
+    return out
+
+
+def history(today, need=11):
+    """today 之前 need 個交易日的盤後資料，由近到遠 [(日期, 資料)]；第一天附發行張數。"""
+    res, day = [], today
+    for _ in range(40):
+        day -= dt.timedelta(days=1)
+        if not is_trading(day):
+            continue
+        q = fetch_day(day, shares=not res)
+        if q:
+            res.append((day, q))
+            if len(res) >= need:
+                break
+    return res
+
+
+def pick(hist):
+    """hist：由近到遠的 [(日期, {代號: dict})]，至少 11 天。回傳 (股票清單, 說明)。"""
+    d1, q1 = hist[0]
+    prev5 = [q for _, q in hist[1:6]]
+    prev10 = [q for _, q in hist[1:11]]
+
+    def avg(c, days):
+        v = [q[c]["vol"] for q in days if c in q and q[c]["vol"] == q[c]["vol"]]
+        return sum(v) / len(v) if len(v) == len(days) else None
+
+    turn, ratio = [], []
+    for c, r in q1.items():
+        if not (r["close"] == r["close"] and r["close"] >= MIN_CLOSE and r["vol"] == r["vol"]):
+            continue
+        if r.get("lots") and r["lots"] > 0 and r["vol"] >= MIN_VOL:
+            turn.append((r["vol"] / r["lots"] * 100, c))
+        a5, a10 = avg(c, prev5), avg(c, prev10)
+        if a5 and a10 and a10 >= MIN_AVG10:
+            ratio.append((r["vol"] / a5, c))
+    turn.sort(reverse=True)
+    ratio.sort(reverse=True)
+    T = {c: (i, v) for i, (v, c) in enumerate(turn, 1)}
+    R = {c: (i, v) for i, (v, c) in enumerate(ratio, 1)}
+
+    chosen = [c for _, c in turn[:TOP]]
+    extra = []
+    for _, c in ratio:
+        if len(extra) >= TOP:
+            break
+        if c not in chosen:
+            extra.append(c)
+    chosen += extra
+    stocks = []
+    for c in chosen:
+        r = q1[c]
+        src = []
+        if c in T and T[c][0] <= TOP:
+            src.append(f"週轉率第{T[c][0]}名")
+        if c in R and (c in extra or R[c][0] <= TOP):
+            src.append(f"均量倍數第{R[c][0]}名")
+        stocks.append(dict(code=c, name=r["name"], mkt=r["mkt"], src=src,
+                           list="turnover" if c in chosen[:TOP] else "volratio",
+                           pvol=round(r["vol"]), pclose=r["close"],
+                           turn=round(T[c][1], 2) if c in T else None,
+                           ratio=round(R[c][1], 2) if c in R else None))
+    info = dict(base=d1.isoformat(), turn_pool=len(turn), ratio_pool=len(ratio))
+    return stocks, info
+
+
+# ---------- 盤中記錄 ----------
+def split5(s, f=fnum):
+    parts = [x for x in str(s or "").split("_") if x != ""]
+    out = [f(x) for x in parts[:5]]
+    return out + [None] * (5 - len(out))
+
+
+def mis(sess, stocks):
+    ex = "|".join(f"{'tse' if s['mkt'] == '市' else 'otc'}_{s['code']}.tw" for s in stocks)
+    url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&ex_ch={ex}&_={int(time.time() * 1000)}"
+    r = sess.get(url, headers=MIS_UA, timeout=(5, 15))
+    r.raise_for_status()
+    return r.json().get("msgArray", [])
+
+
+def minute_list():
+    out, t = [], dt.datetime(2000, 1, 1, START.hour, START.minute)
+    while t.time() <= END:
+        out.append(t.strftime("%H:%M"))
+        t += dt.timedelta(minutes=1)
+    return out
+
+
+MINUTES = minute_list()   # 09:00 … 13:30，共 271 分鐘
+
+
+class Rec:
+    """一檔股票的盤中紀錄"""
+
+    def __init__(self, s):
+        self.s = s
+        self.bars = {}     # "HH:MM": [o, h, l, c, 累計量]
+        self.book = {}     # "HH:MM": [買價5, 買量5, 賣價5, 賣量5]
+        self.dh = self.dl = None
+        self.y = self.u = self.w = None
+
+    def feed(self, m):
+        t = str(m.get("t") or "")[:5]
+        if t < "09:00" or t > "13:30":
+            return
+        self.y = fnum(m.get("y")) or self.y
+        self.u = fnum(m.get("u")) or self.u
+        self.w = fnum(m.get("w")) or self.w
+        z, v = fnum(m.get("z")), fnum(m.get("v"))
+        dh, dl = fnum(m.get("h")), fnum(m.get("l"))
+        bp, ap = split5(m.get("b")), split5(m.get("a"))
+        bv, av = split5(m.get("g"), lambda x: int(num(x)) if num(x) == num(x) else None), \
+            split5(m.get("f"), lambda x: int(num(x)) if num(x) == num(x) else None)
+        if any(bp) or any(ap):
+            self.book[t] = bp + bv + ap + av
+        if z is None:
+            # 這一刻沒有成交價（例如漲跌停鎖住或兩次撮合之間）：只更新累計量
+            if t in self.bars and v:
+                self.bars[t][4] = max(self.bars[t][4], v)
+            return
+        b = self.bars.get(t)
+        if b is None:
+            b = self.bars[t] = [z, z, z, z, v or 0]
+        b[1], b[2], b[3] = max(b[1], z), min(b[2], z), z
+        # 兩次抓取之間的新高／新低：當日最高、最低有變，就算在這一分鐘
+        if dh and (self.dh is None or dh > self.dh):
+            if self.dh is not None or t == "09:00":
+                b[1] = max(b[1], dh)
+            self.dh = dh
+        if dl and (self.dl is None or dl < self.dl):
+            if self.dl is not None or t == "09:00":
+                b[2] = min(b[2], dl)
+            self.dl = dl
+        if v:
+            b[4] = max(b[4], v)
+
+    def load(self, old):
+        """接續之前存過的紀錄（同一天第二次啟動時）"""
+        cum = 0
+        for t, o, h, l, c, vol in old.get("k", []):
+            if o is None:
+                continue
+            cum += vol or 0
+            self.bars[t] = [o, h, l, c, cum]
+            self.dh = h if self.dh is None else max(self.dh, h)
+            self.dl = l if self.dl is None else min(self.dl, l)
+        for t, q in zip(MINUTES, old.get("q", [])):
+            if q:
+                self.book[t] = q
+        self.y, self.u, self.w = old.get("y"), old.get("u"), old.get("w")
+
+    def out(self, upto):
+        """補齊沒成交的分鐘（價格延續、量 0），只輸出到 upto 這一分鐘"""
+        k, q, last, cum = [], [], self.y, 0
+        lastq = None
+        for t in MINUTES:
+            if t > upto:
+                break
+            b = self.bars.get(t)
+            if b:
+                vol = max(0, round(b[4] - cum))
+                cum = max(cum, b[4])
+                k.append([t, round(b[0], 2), round(b[1], 2), round(b[2], 2), round(b[3], 2), vol])
+                last = b[3]
+            else:
+                k.append([t, last, last, last, last, 0])
+            lastq = self.book.get(t, lastq)
+            q.append(lastq)
+        d = dict(self.s, y=self.y, u=self.u, w=self.w, k=k, q=q)
+        return d
+
+
+def save(path, meta, recs, upto, done):
+    stocks = [r.out(upto) for r in recs]
+    js = dict(meta, upto=upto, done=done, saved=now().strftime("%Y-%m-%d %H:%M:%S"), stocks=stocks)
+    path.write_text(json.dumps(js, ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+
+def update_index():
+    days = []
+    for p in sorted(DATA.glob("2*.json")):
+        try:
+            js = json.loads(p.read_text("utf-8"))
+            days.append(dict(date=js["date"], file=p.name, done=js.get("done", False), upto=js.get("upto"),
+                             n=len(js.get("stocks", []))))
+        except Exception:  # noqa: BLE001
+            pass
+    (DATA / "index.json").write_text(json.dumps(dict(days=days), ensure_ascii=False, indent=1), "utf-8")
+
+
+def push(msg):
+    try:
+        subprocess.run(["git", "add", "-A", "data"], cwd=ROOT, check=True)
+        if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode == 0:
+            return
+        subprocess.run(["git", "commit", "-q", "-m", msg], cwd=ROOT, check=True)
+        for _ in range(5):
+            if subprocess.run(["git", "pull", "--rebase", "-X", "theirs", "-q"], cwd=ROOT).returncode == 0 and \
+                    subprocess.run(["git", "push", "-q"], cwd=ROOT).returncode == 0:
+                return
+            subprocess.run(["git", "rebase", "--abort"], cwd=ROOT, capture_output=True)
+            time.sleep(3)
+        print("存回 GitHub 失敗", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print("存回 GitHub 失敗：", e, flush=True)
+
+
+def record(today, stocks, meta, path, test=False):
+    recs = [Rec(s) for s in stocks]
+    if path.exists() and not test:
+        try:
+            old = json.loads(path.read_text("utf-8"))
+            if old.get("done"):
+                print("今天已經記錄完成，不再重跑", flush=True)
+                return
+            by = {s["code"]: s for s in old.get("stocks", [])}
+            if [s["code"] for s in old.get("stocks", [])] == [s["code"] for s in stocks]:
+                for r in recs:
+                    r.load(by[r.s["code"]])
+                print("接續早上已存的紀錄", flush=True)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+    D = today.strftime("%Y%m%d")
+    sess = requests.Session()
+    try:
+        sess.get("https://mis.twse.com.tw/stock/index.jsp", headers=MIS_UA, timeout=10)
+    except Exception:  # noqa: BLE001
+        pass
+    if not test:
+        begin = dt.datetime.combine(today, dt.time(8, 59, 50), TZ)
+        while now() < begin:
+            time.sleep(min(30, max(1, (begin - now()).total_seconds())))
+    stop = now() + dt.timedelta(seconds=70) if test else dt.datetime.combine(today, STOP_AT, TZ)
+    last_push, n, errs = time.time(), 0, 0
+    while now() < stop:
+        t0 = time.time()
+        try:
+            got = mis(sess, stocks)
+            by = {m.get("c"): m for m in got if test or m.get("d") == D}
+            for r in recs:
+                if r.s["code"] in by:
+                    r.feed(by[r.s["code"]])
+            n += 1
+        except Exception as e:  # noqa: BLE001
+            errs += 1
+            print(f"{now():%H:%M:%S} 抓取失敗：{e}", flush=True)
+            if errs % 10 == 0:   # 連線可能壞了，重開
+                sess = requests.Session()
+        if n and n % 6 == 0:
+            upto = min(now().strftime("%H:%M"), "13:30") if not test else "13:30"
+            save(path, meta, recs, upto, False)
+        if not test and time.time() - last_push > PUSH_EVERY * 60:
+            update_index()
+            push(f"盤中記錄 {now():%Y-%m-%d %H:%M}")
+            last_push = time.time()
+        time.sleep(max(0.5, POLL - (time.time() - t0)))
+    save(path, meta, recs, "13:30", not test)
+    print(f"完成：抓了 {n} 次、失敗 {errs} 次", flush=True)
+
+
+def main():
+    test, only_pick = "--test" in sys.argv, "--pick" in sys.argv
+    today = now().date()
+    if not test and not only_pick and not is_trading(today):
+        print(f"{today} 不是交易日，結束", flush=True)
+        return
+    path = DATA / ("test.json" if test else f"{today:%Y%m%d}.json")
+    if path.exists() and not test:
+        try:
+            if json.loads(path.read_text("utf-8")).get("done"):
+                print("今天已經記錄完成", flush=True)
+                return
+        except Exception:  # noqa: BLE001
+            pass
+    hist = history(today)
+    if len(hist) < 11:
+        raise RuntimeError(f"盤後資料只抓到 {len(hist)} 天，不夠選股")
+    stocks, info = pick(hist)
+    for s in stocks:
+        print(s["code"], s["name"], s["mkt"], "、".join(s["src"]), f"週轉率 {s['turn']}%", f"均量倍數 {s['ratio']}",
+              flush=True)
+    if only_pick:
+        return
+    meta = dict(date=today.isoformat(), picked=info, sample=False,
+                note="1分K 由每 10 秒的即時報價合成；五檔為每分鐘最後一次抓到的買賣價量。")
+    record(today, stocks, meta, path, test)
+    if not test:
+        update_index()
+
+
+if __name__ == "__main__":
+    main()
