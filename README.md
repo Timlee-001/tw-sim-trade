@@ -13,3 +13,7 @@
 手動測試：Actions →「每日盤中記錄（模擬交易用）」→ Run workflow（勾選測試：只選股並抓 1 分鐘，寫到 `data/test.json`）。
 
 資料來源：臺灣證券交易所、證券櫃檯買賣中心。僅供練習，非投資建議。
+
+## 練習網頁
+
+`page/index.html` 是 Claude 網頁「盤勢重播練習」的程式（備份）。網頁只能讀自己的檔案，所以每天的 `data/YYYYMMDD.json` 和 `data/index.json` 要另外放進網頁的 `data/` 資料夾。
