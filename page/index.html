@@ -52,7 +52,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue)}
 .qline{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:4px}
 .qline b{color:var(--ink);font-size:15px}
 .cwrap{position:relative;border:1px solid var(--line);border-radius:10px;background:#fff}
-canvas{display:block;width:100%;height:480px}
+canvas{display:block;width:100%;height:480px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12.5px;line-height:1.5;box-shadow:0 3px 12px rgba(0,0,0,.12);white-space:nowrap;z-index:3}
 .tip[hidden]{display:none}
 .cnote{font-size:12.5px;color:var(--mute);margin:6px 2px 0}
@@ -756,18 +756,49 @@ function draw() {
   }
   // 滑鼠位置
   if (hoverX != null) {
-    const slot = Math.floor((hoverX - L) / pw * slots), b = multi ? series[slot] : series.find(s => idxOf(s) === slot);
+    let slot = Math.floor((hoverX - L) / pw * slots), b = multi ? series[slot] : series.find(s => idxOf(s) === slot);
+    if (!b && pressing && series.length) { // 長按滑出範圍：停在最近的一根
+      const ids = series.map(idxOf); let k = 0;
+      for (let j = 0; j < ids.length; j++) if (Math.abs(ids[j] - slot) < Math.abs(ids[k] - slot)) k = j;
+      b = series[k]; slot = ids[k];
+    }
     const tip = $('tip');
     if (b) {
-      const x = xOf(slot); ctx.strokeStyle = '#9AA5A2'; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, vy + vh); ctx.stroke();
-      const c = b[4] - y;
-      tip.innerHTML = `<b>${esc(b[0])}${S.view === 'k5' ? ' 起 5 分鐘' : S.view === 'k60' ? ' 起 1 小時' : ''}${b.today ? '（今天，播到目前為止）' : ''}</b><br>開 ${fmt(b[1])}　高 ${fmt(b[2])}<br>低 ${fmt(b[3])}　收 <span class="${cls(c)}">${fmt(b[4])}</span><br>量 ${b[5].toLocaleString('zh-TW')} 張`;
-      tip.hidden = false; tip.style.left = Math.min(W - 160, x + 12) + 'px'; tip.style.top = (T + 6) + 'px';
+      const x = xOf(slot), yy = yOf(b[4]);
+      ctx.strokeStyle = '#7F8B88'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, vy + vh); ctx.moveTo(L, yy); ctx.lineTo(L + pw, yy); ctx.stroke(); ctx.setLineDash([]);
+      const k = series.indexOf(b), ref = S.view === 'kd' ? (k > 0 ? series[k - 1][4] : y) : y;
+      const ch = ref ? (b[4] - ref) / ref * 100 : null, refName = S.view === 'kd' ? '對前一天收盤' : '對昨收';
+      const pct = ch == null ? '—' : `<span class="${cls(ch)}">${ch > 0 ? '+' : ''}${fmt(ch)}%</span>`;
+      const head = `<b>${esc(b[0])}${S.view === 'k5' ? ' 起 5 分鐘' : S.view === 'k60' ? ' 起 1 小時' : ''}${b.today ? '（今天，播到目前為止）' : ''}</b>`;
+      tip.innerHTML = S.view === 'line'
+        ? `${head}<br>價格 <span class="${cls(ch)}">${fmt(b[4])}</span>　漲跌幅 ${pct}（${refName}）<br>量 ${b[5].toLocaleString('zh-TW')} 張`
+        : `${head}<br>開 ${fmt(b[1])}　高 ${fmt(b[2])}<br>低 ${fmt(b[3])}　收 <span class="${cls(ch)}">${fmt(b[4])}</span><br>漲跌幅 ${pct}（${refName}）<br>量 ${b[5].toLocaleString('zh-TW')} 張`;
+      tip.hidden = false;
+      const tw = tip.offsetWidth || 180;
+      tip.style.left = (pressing ? (x > W / 2 ? Math.max(4, x - tw - 16) : Math.min(W - tw - 4, x + 16)) : Math.min(W - tw - 4, x + 12)) + 'px';
+      tip.style.top = (T + 6) + 'px';
     } else tip.hidden = true;
   }
 }
 cv.addEventListener('mousemove', e => { const r = cv.getBoundingClientRect(); hoverX = e.clientX - r.left; draw(); });
 cv.addEventListener('mouseleave', () => { hoverX = null; $('tip').hidden = true; draw(); });
+// 手機長按：按住約 0.35 秒出現十字線和小框，按著左右滑換 K 棒，放開收起；長按時畫面不會捲動
+let pressing = false, pressT = 0, touch0 = null;
+const tx = e => e.touches[0].clientX - cv.getBoundingClientRect().left;
+cv.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  touch0 = {x: e.touches[0].clientX, y: e.touches[0].clientY};
+  const x = tx(e);
+  clearTimeout(pressT);
+  pressT = setTimeout(() => { pressing = true; hoverX = x; draw(); }, 350);
+}, {passive: true});
+cv.addEventListener('touchmove', e => {
+  if (pressing) { e.preventDefault(); hoverX = tx(e); draw(); return; }
+  if (touch0 && Math.hypot(e.touches[0].clientX - touch0.x, e.touches[0].clientY - touch0.y) > 10) clearTimeout(pressT); // 在捲動，不算長按
+}, {passive: false});
+const endPress = () => { clearTimeout(pressT); touch0 = null; if (pressing) { pressing = false; hoverX = null; $('tip').hidden = true; draw(); } };
+cv.addEventListener('touchend', endPress); cv.addEventListener('touchcancel', endPress);
+cv.addEventListener('contextmenu', e => e.preventDefault());
 const ro = new ResizeObserver(() => draw()); ro.observe(cv);
 
 // ---------- 雲端練習紀錄 ----------
