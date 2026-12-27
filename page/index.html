@@ -85,7 +85,7 @@ th:first-child,td:first-child{text-align:left}
 .kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0;border:1px solid var(--line);border-radius:10px;margin:14px 0}
 .kpi div{padding:8px 14px;border-right:1px solid var(--line)}
 .kpi div:last-child{border-right:0}
-.kpi span{display:block;font-size:12.5px;color:var(--mute)}.kpi b{font-size:19px}
+.kpi span{display:block;font-size:12.5px;color:var(--mute)}.kpi b{font-size:19px}.pct{font-size:.88em;font-weight:inherit;white-space:nowrap}.kpi .pct{display:inline-block;margin-left:-.3em;font-size:.78em}
 .lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
 @media(max-width:1000px){.lower{grid-template-columns:minmax(0,1fr)}}
 .lower h3,.recs h3{font-size:15px;margin:6px 0 6px}
@@ -119,7 +119,7 @@ body{padding-bottom:128px}
 .obar{position:fixed;left:0;right:0;bottom:0;z-index:8;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.07);padding:6px max(1.6vw,12px) 10px}
 .obar>div{max-width:760px;margin:0 auto}
 .hold{font-size:13px;color:var(--mute);min-height:20px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hold b{color:var(--ink)}.hold.err{color:var(--up);font-weight:600}.hold.ok{color:var(--dn);font-weight:600}
+.hold b{color:var(--ink)}.hold b.up{color:var(--up)}.hold b.dn{color:var(--dn)}.hold.err{color:var(--up);font-weight:600}.hold.ok{color:var(--dn);font-weight:600}
 .oacts{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
 .big{all:unset;box-sizing:border-box;cursor:pointer;height:50px;border-radius:10px;color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;user-select:none;-webkit-tap-highlight-color:transparent}
 .big small{font-size:12px;font-weight:500;opacity:.85}
@@ -137,7 +137,7 @@ body{padding-bottom:128px}
 .sheet .oacts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
 .sheet .big{height:46px;font-size:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){#recBox :is(th,td):is(:nth-child(5),:nth-child(6)){display:none}#recBox .xbtn.del{padding:12px 8px;margin:-8px}#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){#recBox :is(th,td):is(:nth-child(5),:nth-child(6)){display:none}#recBox .xbtn.del{padding:12px 8px;margin:-8px}td .pct{display:block}:is(#fillBox,#recDetail){overflow-x:auto}:is(#fillBox,#recDetail) :is(th,td){padding-inline:3px}.hold{letter-spacing:-.02em}#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
 .chead{margin-bottom:2px}.chead h2{font-size:14px}.qline{font-size:12px;gap:2px 10px;margin-bottom:2px}.qline b{font-size:14px}.cnote{display:none}
 .book th{font-size:11.5px;padding:2px 4px}.book td{font-size:13px;padding:1px 4px}.book .lv{display:none}aside h3{margin-bottom:2px}aside section{padding-bottom:8px;margin-bottom:8px}
 .grid{padding-top:6px}.big{height:46px;font-size:17px}.qctl button{width:36px;height:36px}.qctl input{width:52px;height:36px}}
@@ -242,6 +242,7 @@ body{padding-bottom:128px}
     <li>市價單：用下一分鐘的開盤價成交（下一分鐘沒有成交，就等到下一個有成交的分鐘）。</li>
     <li>限價單：送出後，價格碰到你的價格才成交，以你的價格成交；如果下一分鐘一開盤就跳過你的價格，以開盤價成交。送出時價格已經比你的價格好，就和市價單一樣等下一分鐘開盤。</li>
     <li>手續費 0.1425%（每筆最少 20 元）。證交稅：當沖賣出 0.15%；收盤時沒賣掉的多單，預估損益用一般賣出 0.3% 計算。</li>
+    <li>損益旁邊的 %＝損益（已扣手續費和稅）÷ 投入金額。投入金額是進場價 × 股數，不含手續費；同一輪進出好幾次時，總損益用每次進場金額的合計來除。例如 103 元買 1 張（103,000 元），賺 861 元就是 +0.84%。</li>
     <li>可以先賣後買（放空當沖）。可用資金＝帳戶淨值減掉持倉市值，放空也要占用同樣的資金。</li>
     <li>播放時，一分鐘內的價格照「開盤 → 最高或最低 → 另一端 → 收盤」的順序移動；K 棒上漲時先走最低再走最高，下跌時相反。</li>
     <li>五檔是記錄當時每分鐘最後一刻的委買委賣，播放到下一分鐘才更新。事後補的日期沒有五檔。</li>
@@ -312,6 +313,18 @@ function applyFill(A, side, qty, px) {
   A.cash += -sg * amt - fee - tax; A.fee += fee; A.tax += tax;
   return {fee, tax, pnl};
 }
+// 賺賠 % 用的投入金額（進場價 × 股數，不含手續費）。依成交順序重算，舊紀錄也能用。
+// rows：每筆成交平掉的部位當初投入多少（進場那筆是 0）；closed：已平倉的合計；open：還留著的部位
+function invested(fills) {
+  const A = newAcct(), rows = []; let closed = 0;
+  for (const f of fills || []) {
+    const qty = Number(f.qty) || 0, sg = f.side === 'B' ? 1 : -1;
+    const c = A.q && Math.sign(A.q) !== sg ? A.avg * Math.min(qty, Math.abs(A.q)) * LOT : 0;
+    rows.push(c); closed += c; applyFill(A, f.side, qty, Number(f.px) || 0);
+  }
+  const open = A.avg * Math.abs(A.q) * LOT;
+  return {rows, closed, open, all: closed + open};
+}
 function unreal(A, P, closed) {
   if (!A.q || !P) return 0;
   const n = Math.abs(A.q), amt = P * n * LOT, fee = feeOf(amt), tax = A.q > 0 ? Math.floor(amt * (closed ? TAX : DTAX)) : 0;
@@ -364,6 +377,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const fmt = (v, d = 2) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', {minimumFractionDigits: d, maximumFractionDigits: d});
 const money = v => (v > 0 ? '+' : '') + Math.round(v).toLocaleString('zh-TW');
+const pct = (v, base) => { if (!(base > 0)) return ''; const x = Math.round(v / base * 1e4) / 100 || 0; return `<small class="pct">（${x > 0 ? '+' : ''}${x.toFixed(2)}%）</small>`; };
 const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
 const SPEEDS = [1, 2, 5, 10, 30, 60, 120];
 const UP = '#C8453C', DN = '#2F7D57', INK = '#25302F', MUTE = '#6A7573', LINE = '#DCE2DD', BLUE = '#3F5F63', AVG = '#C08A1E';
@@ -566,9 +580,9 @@ function holdLine() {
   if (Date.now() < flashUntil) return;
   const A = S.acct, P = curPrice() ?? stk.y, h = $('holdLine');
   h.className = 'hold';
-  if (!A.q) { h.innerHTML = `目前沒有持股・已實現 <b class="${cls(A.real)}">${money(A.real)}</b> 元`; return; }
+  if (!A.q) { h.innerHTML = `目前沒有持股・已實現 <b class="${cls(A.real)}">${money(A.real)}</b> 元<b class="${cls(A.real)}">${pct(A.real, invested(S.fills).closed)}</b>`; return; }
   const ur = unreal(A, P, S.pos >= NMIN);
-  h.innerHTML = `持有 <b>${A.q > 0 ? '多' : '空'} ${Math.abs(A.q)} 張</b>・成本 <b>${fmt(A.avg)}</b>・未實現 <b class="${cls(ur)}">${money(ur)}</b> 元`;
+  h.innerHTML = `持有 <b>${A.q > 0 ? '多' : '空'} ${Math.abs(A.q)} 張</b>・成本 <b>${fmt(A.avg)}</b>・未實現 <b class="${cls(ur)}">${money(ur)}</b> 元<b class="${cls(ur)}">${pct(ur, A.avg * Math.abs(A.q) * LOT)}</b>`;
 }
 
 // ---------- 畫面 ----------
@@ -624,13 +638,13 @@ function renderBook(P) {
   setHTML($('book'), h);
 }
 function renderOrders(P) {
-  const A = S.acct, closed = S.pos >= NMIN, ur = unreal(A, P ?? stk.y, closed), tot = A.real + ur;
+  const A = S.acct, closed = S.pos >= NMIN, ur = unreal(A, P ?? stk.y, closed), tot = A.real + ur, inv = invested(S.fills);
   const pos = A.q === 0 ? '沒有持倉' : `${A.q > 0 ? '多' : '空'} ${Math.abs(A.q)} 張`;
   $('kpi').innerHTML = [
     ['持倉', pos, ''], ['持倉均價', A.q ? fmt(A.avg) : '—', ''],
-    [closed && A.q > 0 ? '未實現損益（隔天賣，稅 0.3%）' : '未實現損益（含預估賣出成本）', A.q ? money(ur) : '—', cls(ur)],
-    ['已實現損益（已扣費用）', money(A.real), cls(A.real)], ['手續費合計', Math.round(A.fee).toLocaleString('zh-TW'), ''],
-    ['交易稅合計', Math.round(A.tax).toLocaleString('zh-TW'), ''], ['總損益', money(tot), cls(tot)],
+    [closed && A.q > 0 ? '未實現損益（隔天賣，稅 0.3%）' : '未實現損益（含預估賣出成本）', A.q ? money(ur) + pct(ur, inv.open) : '—', cls(ur)],
+    ['已實現損益（已扣費用）', money(A.real) + pct(A.real, inv.closed), cls(A.real)], ['手續費合計', Math.round(A.fee).toLocaleString('zh-TW'), ''],
+    ['交易稅合計', Math.round(A.tax).toLocaleString('zh-TW'), ''], ['總損益', money(tot) + pct(tot, inv.all), cls(tot)],
     ['可用資金', Math.round(avail(A, P ?? stk.y)).toLocaleString('zh-TW'), ''],
   ].map(([k, v, c]) => `<div><span>${k}</span><b class="${c}">${v}</b></div>`).join('');
   const pend = S.orders.filter(o => o.st === 'wait');
@@ -640,7 +654,7 @@ function renderOrders(P) {
     : '<p class="empty">沒有委託中的單。</p>');
   const canc = S.orders.filter(o => o.st === 'cancel');
   setHTML($('fillBox'), (S.fills.length ? `<table><tr><th>成交時間</th><th>方向</th><th>價格</th><th>張數</th><th>手續費</th><th>交易稅</th><th>這筆實現損益</th></tr>` +
-    S.fills.map(f => `<tr><td>${f.t}</td><td class="${f.side === 'B' ? 'up' : 'dn'}">${f.side === 'B' ? '買進' : '賣出'}${f.type === 'M' ? '（市價）' : '（限價）'}</td><td>${fmt(f.px)}</td><td>${f.qty}</td><td>${f.fee}</td><td>${f.tax}</td><td class="${cls(f.pnl)}">${f.pnl ? money(f.pnl) : '—'}</td></tr>`).join('') + '</table>'
+    S.fills.map((f, i) => `<tr><td>${f.t}</td><td class="${f.side === 'B' ? 'up' : 'dn'}">${f.side === 'B' ? '買進' : '賣出'}${f.type === 'M' ? '（市價）' : '（限價）'}</td><td>${fmt(f.px)}</td><td>${f.qty}</td><td>${f.fee}</td><td>${f.tax}</td><td class="${cls(f.pnl)}">${inv.rows[i] ? money(f.pnl) + pct(f.pnl, inv.rows[i]) : '—'}</td></tr>`).join('') + '</table>'
     : '<p class="empty">還沒有成交。</p>') +
     (canc.length ? `<p class="mu" style="font-size:12.5px">已取消 ${canc.length} 筆：${canc.map(o => `${o.t} ${o.side === 'B' ? '買' : '賣'} ${o.qty} 張（${esc(o.why || '自己取消')}）`).join('、')}</p>` : ''));
 }
@@ -868,7 +882,7 @@ function renderRecs() {
     recs.map(r => {
       const when = whenStr(r);
       const nm = r.done || !S.hide ? `${esc(r.code)} ${esc(r.name)}` : '（練完才顯示）';
-      return `<tr class="r${r.id === selRec ? ' sel' : ''}" data-rec="${esc(r.id)}" tabindex="0"><td>${when}</td><td>${esc(r.date)}${r.sample ? '（範例）' : ''}</td><td>${nm}</td><td>${esc(r.done ? '收盤' : r.upto)}</td><td>${(r.fills || []).length}</td><td>${(Number(r.fee) + Number(r.tax)).toLocaleString('zh-TW')}</td><td class="${cls(r.total)}">${money(Number(r.total) || 0)}</td><td><button class="xbtn del" type="button" data-del="${esc(r.id)}" aria-label="刪除 ${when} 的紀錄">刪除</button></td></tr>`;
+      return `<tr class="r${r.id === selRec ? ' sel' : ''}" data-rec="${esc(r.id)}" tabindex="0"><td>${when}</td><td>${esc(r.date)}${r.sample ? '（範例）' : ''}</td><td>${nm}</td><td>${esc(r.done ? '收盤' : r.upto)}</td><td>${(r.fills || []).length}</td><td>${(Number(r.fee) + Number(r.tax)).toLocaleString('zh-TW')}</td><td class="${cls(r.total)}">${money(Number(r.total) || 0)}${pct(Number(r.total) || 0, invested(r.fills).all)}</td><td><button class="xbtn del" type="button" data-del="${esc(r.id)}" aria-label="刪除 ${when} 的紀錄">刪除</button></td></tr>`;
     }).join('') + '</table>';
   showRec();
 }
@@ -876,9 +890,10 @@ let selRec = null;
 function showRec() {
   const r = recs.find(x => x.id === selRec);
   if (!r) { $('recDetail').innerHTML = ''; return; }
-  $('recDetail').innerHTML = `<p class="mu" style="margin:4px 0">已實現 ${money(r.real || 0)}，未實現 ${money(r.unreal || 0)}，${r.q ? `收盤時還有${r.q > 0 ? '多' : '空'}單 ${Math.abs(r.q)} 張` : '沒有留倉'}。</p>` +
+  const inv = invested(r.fills), rl = Number(r.real) || 0, ul = Number(r.unreal) || 0;
+  $('recDetail').innerHTML = `<p class="mu" style="margin:4px 0">已實現 ${money(rl)}${pct(rl, inv.closed)}，未實現 ${money(ul)}${pct(ul, inv.open)}，${r.q ? `收盤時還有${r.q > 0 ? '多' : '空'}單 ${Math.abs(r.q)} 張` : '沒有留倉'}。</p>` +
     '<table><tr><th>成交時間</th><th>方向</th><th>價格</th><th>張數</th><th>手續費</th><th>交易稅</th><th>這筆實現損益</th></tr>' +
-    (r.fills || []).map(f => `<tr><td>${esc(f.t)}</td><td class="${f.side === 'B' ? 'up' : 'dn'}">${f.side === 'B' ? '買進' : '賣出'}${f.type === 'M' ? '（市價）' : '（限價）'}</td><td>${fmt(f.px)}</td><td>${Number(f.qty)}</td><td>${Number(f.fee)}</td><td>${Number(f.tax)}</td><td class="${cls(f.pnl)}">${f.pnl ? money(Number(f.pnl)) : '—'}</td></tr>`).join('') + '</table>';
+    (r.fills || []).map((f, i) => `<tr><td>${esc(f.t)}</td><td class="${f.side === 'B' ? 'up' : 'dn'}">${f.side === 'B' ? '買進' : '賣出'}${f.type === 'M' ? '（市價）' : '（限價）'}</td><td>${fmt(f.px)}</td><td>${Number(f.qty)}</td><td>${Number(f.fee)}</td><td>${Number(f.tax)}</td><td class="${cls(f.pnl)}">${inv.rows[i] ? money(Number(f.pnl) || 0) + pct(Number(f.pnl) || 0, inv.rows[i]) : '—'}</td></tr>`).join('') + '</table>';
 }
 async function initCloud() {
   const timer = setTimeout(() => { if (!recs.length) $('recBox').innerHTML = '<p class="empty">雲端紀錄暫時讀不到，練習照常可以用。</p>'; }, 10000);
