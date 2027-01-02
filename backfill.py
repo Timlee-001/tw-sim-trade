@@ -1,6 +1,8 @@
 """補一個已經過去的交易日（沒有即時記錄的日子），格式和 recorder.py 相同，給「盤勢重播練習」用。
 
-用法：python backfill.py 2026-12-24
+用法：python backfill.py 2026-12-24 [更多日期…]
+  - 已有即時記錄而且完整（recorder.good）的日子不覆蓋；空的或不完整的會改用這裡的資料，
+    但保留當時錄到的五檔
   - 選股、日K、隔日沖標記：和 recorder.py 同一套，用前一交易日盤後資料
   - 1 分 K：Yahoo Finance（約只留最近 30 天）；60 分 K：Yahoo 5 分 K 合成（前 20 個交易日）
   - 開盤價、收盤價、成交量以證交所／櫃買中心當日盤後資料校正。Yahoo 常漏掉開盤與收盤撮合的量，
@@ -41,7 +43,7 @@ def yahoo(code, mkt, interval, start, end):
     global blocked
     for i in range(3):
         if blocked >= 4:
-            raise SystemExit("Yahoo 連續回覆 429（請求太多），先停止，不再重試")
+            raise RuntimeError("Yahoo 連續回覆 429（請求太多），先停止，不再重試")
         try:
             time.sleep(0.4)
             r = requests.get(url, headers=YUA, timeout=30,
@@ -100,15 +102,28 @@ def fix_hours(h60, dk):
     return h60
 
 
-def main():
-    day = dt.date.fromisoformat(sys.argv[1])
-    if not R.is_trading(day) or day >= R.now().date():
-        raise SystemExit(f"{day} 不是已經過去的交易日")
-    path = R.DATA / f"{day:%Y%m%d}.json"
-    if path.exists() and not json.loads(path.read_text("utf-8")).get("backfill"):
-        raise SystemExit("這一天已有即時記錄，不覆蓋")
+class NotReady(Exception):
+    """當天盤後資料還沒公布"""
+
+
+def run(day):
+    n = R.now()
+    if not R.is_trading(day) or day > n.date() or (day == n.date() and n.time() < dt.time(14, 0)):
+        raise ValueError(f"{day} 不是已經收盤的交易日")
+    path, old = R.DATA / f"{day:%Y%m%d}.json", {}
+    if path.exists():
+        old = json.loads(path.read_text("utf-8"))
+        if not old.get("backfill") and R.good(old):
+            print(f"{day} 已有完整的即時記錄，不覆蓋")
+            return True
+    books = {s["code"]: s["q"] for s in old.get("stocks", []) if sum(1 for q in s.get("q") or [] if q) >= 30}
     hist = R.history(day)
-    real = R.load_cache(day) or R.fetch_day(day, shares=True)
+    real = R.load_cache(day)
+    if not real:
+        real = R.fetch_day(day, shares=True)
+        if not real:
+            raise NotReady(f"{day} 盤後資料還沒公布")
+        R.save_cache(day, real)
     stocks, info = R.pick(hist)
     codes = [s["code"] for s in stocks]
     try:
@@ -197,14 +212,16 @@ def main():
         h60 = []
         for d in sorted({x[0] for x in m5} & past):
             h60 += [[d] + b for b in R.hour_bars([[x[1], *x[2:6], round(x[6] / 1000)] for x in m5 if x[0] == d])]
-        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=fix_hours(h60, R.daily_k(c, hist)), miss=round(miss / total * 100), y=y, u=u, w=w, k=k, q=[])
+        s = dict(s, flip=marks.get(c, []), dk=R.daily_k(c, hist), h60=fix_hours(h60, R.daily_k(c, hist)), miss=round(miss / total * 100), y=y, u=u, w=w, k=k, q=books.get(c, []))
         row["h60"], row["dk"] = len(h60), len(s["dk"])
         out.append(s)
 
     info["close_share"] = round(med * 100, 1)
-    js = dict(date=day.isoformat(), picked=info, sample=False, backfill=True, nobook=True,
+    nb = sum(1 for s in out if s["q"])
+    js = dict(date=day.isoformat(), picked=info, sample=False, backfill=True, nobook=nb < len(out) / 2,
               note="事後補的資料：1 分 K 來自 Yahoo 財經，開盤價、收盤價和全天成交量以證交所、櫃買中心當日資料校正；"
-                   "Yahoo 少算的成交量補在開盤和收盤那兩分鐘，是估算。",
+                   "Yahoo 少算的成交量補在開盤和收盤那兩分鐘，是估算。"
+                   + ("五檔是盤中錄到的，沒錄到的時段是空的。" if nb >= len(out) / 2 else ""),
               upto="13:30", done=True, saved=R.now().strftime("%Y-%m-%d %H:%M:%S"), stocks=out)
     if len(out) >= 40:
         path.write_text(json.dumps(js, ensure_ascii=False, separators=(",", ":")), "utf-8")
@@ -212,7 +229,13 @@ def main():
     rd = R.ROOT / "reports" / "backfill"
     rd.mkdir(parents=True, exist_ok=True)
     (rd / f"{day:%Y%m%d}.json").write_text(json.dumps(dict(info=info, ok=len(out), rows=rep), ensure_ascii=False, indent=0), "utf-8")
-    print("完成", len(out), "檔", info)
+    print("完成", day, len(out), "檔", info, flush=True)
+    return len(out) >= 40
+
+
+def main():
+    for a in sys.argv[1:]:
+        run(dt.date.fromisoformat(a))
 
 
 if __name__ == "__main__":

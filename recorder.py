@@ -449,6 +449,8 @@ class Rec:
         self.book = {}     # "HH:MM": [買價5, 買量5, 賣價5, 賣量5]
         self.dh = self.dl = None
         self.y = self.u = self.w = None
+        self.lastv = None  # 上一次看到的當日累計量
+        self.lastp = None
 
     def feed(self, m):
         t = str(m.get("t") or "")[:5]
@@ -464,11 +466,23 @@ class Rec:
             split5(m.get("f"), lambda x: int(num(x)) if num(x) == num(x) else None)
         if any(bp) or any(ap):
             self.book[t] = bp + bv + ap + av
+        traded = bool(v) and (self.lastv is None or v > self.lastv)
+        if v:
+            self.lastv = max(self.lastv or 0, v)
         if z is None:
-            # 這一刻沒有成交價（例如漲跌停鎖住或兩次撮合之間）：只更新累計量
-            if t in self.bars and v:
-                self.bars[t][4] = max(self.bars[t][4], v)
-            return
+            # 即時報價常常不給成交價（z 是「-」）。累計量有增加就代表剛剛有成交，要記在這一分鐘，
+            # 不然成交量會全部擠到下一次有成交價的那一分鐘。價格用最近撮合價 pz；沒有就用上一筆價格，
+            # 並限制在當時的買一、賣一之間
+            if not traded:
+                return
+            z = fnum(m.get("pz")) or self.lastp or fnum(m.get("o"))
+            if z and not fnum(m.get("pz")):
+                z = max(z, bp[0]) if bp[0] else z
+                z = min(z, ap[0]) if ap[0] else z
+            z = z or bp[0] or ap[0]
+            if z is None:
+                return
+        self.lastp = z
         b = self.bars.get(t)
         if b is None:
             b = self.bars[t] = [z, z, z, z, v or 0]
@@ -495,6 +509,8 @@ class Rec:
             self.bars[t] = [o, h, l, c, cum]
             self.dh = h if self.dh is None else max(self.dh, h)
             self.dl = l if self.dl is None else min(self.dl, l)
+            self.lastp = c
+        self.lastv = cum or None
         for t, q in zip(MINUTES, old.get("q", [])):
             if q:
                 self.book[t] = q
@@ -527,11 +543,40 @@ def save(path, meta, recs, upto, done):
     path.write_text(json.dumps(js, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
 
+def quality(js):
+    """一天的資料好不好：minutes＝60 檔合計有成交的分鐘數，first＝第一個有成交的分鐘，live＝有成交的股票數"""
+    ss = js.get("stocks", [])
+    ms = [[b[0] for b in s.get("k", []) if b[5]] for s in ss]
+    return dict(minutes=sum(map(len, ms)), first=min((m[0] for m in ms if m), default=None),
+                last=max((m[-1] for m in ms if m), default=None), live=sum(1 for m in ms if m), n=len(ss))
+
+
+GOOD_MINUTES = 6000    # 正常一天 60 檔合計約 1 萬 4 千；低於這個數字代表錄得不完整
+
+
+def good(js):
+    """開盤就開始錄、錄到收盤、大部分股票都有成交，才算完整"""
+    q = quality(js)
+    return bool(js.get("done") and q["first"] and q["first"] <= "09:01" and q["last"] >= "13:24"
+                and q["minutes"] >= GOOD_MINUTES and q["live"] >= q["n"] * 0.9 and q["n"] >= 40)
+
+
+STATUS = ROOT / "reports" / "record" / "last_run.txt"
+
+
+def status(text):
+    """給 Claude 排程看的狀態：第一行時間，第二行狀態"""
+    STATUS.parent.mkdir(parents=True, exist_ok=True)
+    STATUS.write_text(f"{now():%Y-%m-%d %H:%M:%S}\n{text}\n", "utf-8")
+
+
 def update_index():
     days = []
     for p in sorted(DATA.glob("2*.json")):
         try:
             js = json.loads(p.read_text("utf-8"))
+            if not quality(js)["minutes"]:
+                continue      # 沒有錄到任何成交，不列出來
             days.append(dict(date=js["date"], file=p.name, done=js.get("done", False), upto=js.get("upto"),
                              n=len(js.get("stocks", []))))
         except Exception:  # noqa: BLE001
@@ -541,7 +586,7 @@ def update_index():
 
 def push(msg):
     try:
-        subprocess.run(["git", "add", "-A", "data"], cwd=ROOT, check=True)
+        subprocess.run(["git", "add", "-A", "data", "reports"], cwd=ROOT, check=True)
         if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode == 0:
             return
         subprocess.run(["git", "commit", "-q", "-m", msg], cwd=ROOT, check=True)
@@ -582,7 +627,7 @@ def record(today, stocks, meta, path, test=False):
         while now() < begin:
             time.sleep(min(30, max(1, (begin - now()).total_seconds())))
     stop = now() + dt.timedelta(seconds=70) if test else dt.datetime.combine(today, STOP_AT, TZ)
-    last_push, n, errs = time.time(), 0, 0
+    last_push, n, errs, checked = time.time(), 0, 0, test
     while now() < stop:
         t0 = time.time()
         try:
@@ -600,6 +645,15 @@ def record(today, stocks, meta, path, test=False):
         if n and n % 6 == 0:
             upto = min(now().strftime("%H:%M"), "13:30") if not test else "13:30"
             save(path, meta, recs, upto, False)
+        if not checked and now().time() >= dt.time(9, 4):   # 開盤 4 分鐘：回報有沒有真的錄到
+            checked = True
+            live = sum(1 for r in recs if any(b[4] for b in r.bars.values()))
+            status(f"RECORDING 已錄到 {live}/{len(recs)} 檔" if live >= len(recs) / 2 else
+                   f"ERROR 開盤後只錄到 {live}/{len(recs)} 檔（抓取成功 {n} 次、失敗 {errs} 次）")
+            save(path, meta, recs, min(now().strftime("%H:%M"), "13:30"), False)
+            update_index()
+            push(f"盤中記錄 {now():%Y-%m-%d %H:%M}")
+            last_push = time.time()
         if not test and time.time() - last_push > PUSH_EVERY * 60:
             update_index()
             push(f"盤中記錄 {now():%Y-%m-%d %H:%M}")
@@ -607,6 +661,13 @@ def record(today, stocks, meta, path, test=False):
         time.sleep(max(0.5, POLL - (time.time() - t0)))
     save(path, meta, recs, "13:30", not test)
     print(f"完成：抓了 {n} 次、失敗 {errs} 次", flush=True)
+    if not test:
+        q = quality(json.loads(path.read_text("utf-8")))
+        if not q["minutes"]:
+            path.unlink()     # 什麼都沒錄到：不留空檔案，收盤後由 finalize.py 補
+            status("ERROR 整天沒有錄到任何成交")
+        else:
+            status(f"DONE 有成交 {q['minutes']} 分鐘、{q['first']}～{q['last']}")
 
 
 def main():
@@ -614,6 +675,9 @@ def main():
     today = now().date()
     if not test and not only_pick and not is_trading(today):
         print(f"{today} 不是交易日，結束", flush=True)
+        return
+    if not test and not only_pick and now().time() >= STOP_AT:
+        print("已經收盤，來不及錄；不寫任何檔案（收盤後由 finalize.py 補）", flush=True)
         return
     path = DATA / ("test.json" if test else f"{today:%Y%m%d}.json")
     if path.exists() and not test:
@@ -647,6 +711,9 @@ def main():
         return
     meta = dict(date=today.isoformat(), picked=info, sample=False,
                 note="1分K 由每 10 秒的即時報價合成；五檔為每分鐘最後一次抓到的買賣價量。")
+    if not test:
+        status("READY 選好 60 檔，等開盤" if now().time() < START else "READY 已開盤才啟動，馬上開始錄")
+        push(f"盤中記錄準備好 {now():%Y-%m-%d %H:%M}")
     record(today, stocks, meta, path, test)
     if not test:
         update_index()

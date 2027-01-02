@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: "日期 YYYY-MM-DD（最近 30 天內的交易日）"
+        description: "日期 YYYY-MM-DD（最近 30 天內的交易日，可用空格分開多天）"
         required: true
   push:
     branches: [main]
@@ -30,7 +30,7 @@ jobs:
       - name: 補資料
         env:
           D: ${{ inputs.date }}
-        run: python backfill.py "${D:-$(head -1 backfill_trigger/run.txt)}"
+        run: python backfill.py ${D:-$(head -1 backfill_trigger/run.txt)}
       - name: 存回 repository
         run: |
           git config user.name "record-bot"
