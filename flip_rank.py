@@ -32,7 +32,10 @@ import recorder
 
 ROOT = pathlib.Path(__file__).resolve().parent
 LIST, REP = ROOT / "data" / "flip_brokers.json", ROOT / "reports"
-HOST = "https://fubon-ebrokerdj.fbs.com.tw"
+# MoneyDJ 系統的券商網站（內容相同）；目前這個不能用時自動換下一個（和 tw-margin-report 的 flip.py 相同）
+HOSTS = ["https://fubon-ebrokerdj.fbs.com.tw", "https://jdata.yuanta.com.tw", "https://kgieworld.moneydj.com",
+         "https://concords.moneydj.com", "https://newjust.masterlink.com.tw", "https://stock.capital.com.tw"]
+_HI = [0]
 H = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"}
 TZ = dt.timezone(dt.timedelta(hours=8))
 AMT, SELL, DUMP = 10000, 0.3, 0.7     # 仟元、賣÷買、倒貨比例
@@ -54,15 +57,19 @@ def q(D):
 
 
 def get(path):
-    for k in range(3):
+    for k in range(3 + len(HOSTS)):
         try:
-            r = S.get(HOST + path, headers=H, timeout=15)
+            r = S.get(HOSTS[_HI[0]] + path, headers=H, timeout=15)
             if r.status_code == 200:
                 time.sleep(0.5)
                 return r.content.decode("big5", "ignore")
+            if r.status_code in (403, 404, 410) and _HI[0] < len(HOSTS) - 1:   # 這個網站不能用了：換下一個
+                print("換網站：", HOSTS[_HI[0]], r.status_code, flush=True)
+                _HI[0] += 1
+                continue
         except requests.RequestException:
             pass
-        time.sleep(3 * (k + 1))
+        time.sleep(3 * (k % 3 + 1))
     return None
 
 

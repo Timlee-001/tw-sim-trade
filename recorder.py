@@ -222,7 +222,10 @@ def history(today, need=61):
 
 
 # ---------- 隔日沖分點（和 tw-margin-report 的 flip.py 同一個資料來源與條件） ----------
-FLIP_HOST = "https://fubon-ebrokerdj.fbs.com.tw"
+# MoneyDJ 系統的券商網站（內容相同）；目前這個不能用時自動換下一個（和 tw-margin-report 的 flip.py 相同）
+FLIP_HOSTS = ["https://fubon-ebrokerdj.fbs.com.tw", "https://jdata.yuanta.com.tw", "https://kgieworld.moneydj.com",
+              "https://concords.moneydj.com", "https://newjust.masterlink.com.tw", "https://stock.capital.com.tw"]
+_HI = [0]
 FLIP_AMT, FLIP_SELL = 10000, 0.3      # 大買：單一股票買超 ≥ 1,000 萬元（仟元），當天賣出 ≤ 買進三成
 FLIP_SHARE, FLIP_VOLA, FLIP_LU = 1.0, 4.0, 9.5   # 每日盤勢彙整「隔日沖大戶」：買超占成交量 ≥ 1%、波動率 ≥ 4%（漲停不限）
 RE_ZG = re.compile(r"(?:GenLink2stk\('(?:AS)?([^']+)'|Link2Stk\('([^']+)'\))(?:(?!</td>).)*</td>\s*<td"
@@ -230,15 +233,19 @@ RE_ZG = re.compile(r"(?:GenLink2stk\('(?:AS)?([^']+)'|Link2Stk\('([^']+)'\))(?:(
 
 
 def flip_get(path):
-    for k in range(3):
+    for k in range(3 + len(FLIP_HOSTS)):
         try:
-            r = requests.get(FLIP_HOST + path, headers=UA, timeout=15)
+            r = requests.get(FLIP_HOSTS[_HI[0]] + path, headers=UA, timeout=15)
             if r.status_code == 200:
                 time.sleep(0.5)
                 return r.content.decode("big5", "ignore")
+            if r.status_code in (403, 404, 410) and _HI[0] < len(FLIP_HOSTS) - 1:   # 這個網站不能用了：換下一個
+                print("換網站：", FLIP_HOSTS[_HI[0]], r.status_code, flush=True)
+                _HI[0] += 1
+                continue
         except requests.RequestException:
             pass
-        time.sleep(3 * (k + 1))
+        time.sleep(3 * (k % 3 + 1))
     return None
 
 
