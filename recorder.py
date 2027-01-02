@@ -633,6 +633,8 @@ def record(today, stocks, meta, path, test=False):
         try:
             got = mis(sess, stocks)
             by = {m.get("c"): m for m in got if test or m.get("d") == D}
+            if test and got:
+                meta["raw"] = got[0]     # 測試時留一筆原始回覆，方便核對欄位
             for r in recs:
                 if r.s["code"] in by:
                     r.feed(by[r.s["code"]])

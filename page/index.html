@@ -112,6 +112,9 @@ body{padding-bottom:128px}
 .fbadge:hover,.fbadge:focus-visible{background:#F0CFCB}
 .fbox{font-size:13px;border:1px solid #E6B8B3;background:#FDF6F5;border-radius:8px;padding:8px 12px;margin:2px 0 8px}
 .fbox ul{margin:4px 0 0;padding-left:18px}.fbox p{margin:0;color:var(--mute);font-size:12px}
+.dpick{display:flex;align-items:center;gap:6px;font-size:13px}
+.dates button{height:30px;padding:0 10px;font-size:13px;white-space:nowrap}
+.dates small{font-size:11.5px;font-weight:400;margin-left:3px;opacity:.8}
 .lists{margin-right:2px}
 .lists button{height:30px;padding:0 10px;font-size:13px}
 .book .px{all:unset;cursor:pointer;padding:1px 6px;border-radius:5px;font-weight:600}
@@ -137,7 +140,7 @@ body{padding-bottom:128px}
 .sheet .oacts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
 .sheet .big{height:46px;font-size:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){#recBox :is(th,td):is(:nth-child(5),:nth-child(6)){display:none}#recBox .xbtn.del{padding:12px 8px;margin:-8px}td .pct{display:block}:is(#fillBox,#recDetail){overflow-x:auto}:is(#fillBox,#recDetail) :is(th,td){padding-inline:3px}.hold{letter-spacing:-.02em}#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){.dpick{width:100%;flex-wrap:wrap}.dates{display:flex;width:100%}.dates button{flex:1 1 0;height:42px;padding:0;flex-direction:column;justify-content:center;line-height:1.2}.dates small{margin:0}#recBox :is(th,td):is(:nth-child(5),:nth-child(6)){display:none}#recBox .xbtn.del{padding:12px 8px;margin:-8px}td .pct{display:block}:is(#fillBox,#recDetail){overflow-x:auto}:is(#fillBox,#recDetail) :is(th,td){padding-inline:3px}.hold{letter-spacing:-.02em}#speedSeg{display:flex;width:100%}#speedSeg button{flex:1 1 0;padding:0;justify-content:center;font-size:13px;white-space:nowrap}header.top h1{font-size:19px}.pick{margin-left:0}canvas{height:270px}.okv{grid-template-columns:repeat(2,minmax(0,1fr))}
 .chead{margin-bottom:2px}.chead h2{font-size:14px}.qline{font-size:12px;gap:2px 10px;margin-bottom:2px}.qline b{font-size:14px}.cnote{display:none}
 .book th{font-size:11.5px;padding:2px 4px}.book td{font-size:13px;padding:1px 4px}.book .lv{display:none}aside h3{margin-bottom:2px}aside section{padding-bottom:8px;margin-bottom:8px}
 .grid{padding-top:6px}.big{height:46px;font-size:17px}.qctl button{width:36px;height:36px}.qctl input{width:52px;height:36px}}
@@ -147,7 +150,7 @@ body{padding-bottom:128px}
   <h1>盤勢重播練習</h1>
   <span class="tag" id="sampleTag" hidden>範例資料：假的走勢，只供試用</span>
   <div class="pick">
-    <label>盤勢日期 <select id="selDate"></select></label>
+    <div class="dpick"><span class="mu" id="dLab">盤勢日期</span><div class="seg dates" id="dateSeg" role="group" aria-labelledby="dLab"></div></div>
     <div class="seg lists" id="listSeg" role="group" aria-label="名單">
       <button type="button" data-v="all" aria-pressed="true">全部</button>
       <button type="button" data-v="turnover" aria-pressed="false">週轉率</button>
@@ -245,8 +248,8 @@ body{padding-bottom:128px}
     <li>損益旁邊的 %＝損益（已扣手續費和稅）÷ 投入金額。投入金額是進場價 × 股數，不含手續費；同一輪進出好幾次時，總損益用每次進場金額的合計來除。例如 103 元買 1 張（103,000 元），賺 861 元就是 +0.84%。</li>
     <li>可以先賣後買（放空當沖）。可用資金＝帳戶淨值減掉持倉市值，放空也要占用同樣的資金。</li>
     <li>播放時，一分鐘內的價格照「開盤 → 最高或最低 → 另一端 → 收盤」的順序移動；K 棒上漲時先走最低再走最高，下跌時相反。</li>
-    <li>五檔是記錄當時每分鐘最後一刻的委買委賣，播放到下一分鐘才更新。事後補的日期沒有五檔。</li>
-    <li>盤勢日期最多保留最近 20 個交易日，更早的會從網頁移除；練習紀錄不受影響。</li>
+    <li>五檔是記錄當時每分鐘最後一刻的委買委賣，播放到下一分鐘才更新。事後補的日期沒有五檔，或只有錄到的時段才有。</li>
+    <li>每個交易日下午約 15:10 自動放進當天的盤勢，可以點選最近 5 個交易日，更早的會從網頁移除；練習紀錄不受影響。</li>
     <li>練習紀錄存在雲端，同一個帳號換電腦或手機也看得到。可以單筆或全部刪除，刪掉就無法復原。刪掉正在練的這一輪時，持倉和播放不受影響，但這一輪不會再存，按「重新開始」後才恢復。</li>
   </ul>
 </details>
@@ -431,20 +434,27 @@ async function loadIndex() {
   let list = [];
   try { const r = await fetch('data/index.json', {cache: 'no-store'}); if (r.ok) list = (await r.json()).days || []; } catch (e) { /* 沒有資料檔 */ }
   days = list.filter(d => d && d.file && /^\d{8}\.json$/.test(d.file)).sort((a, b) => a.date < b.date ? 1 : -1);
-  const sel = $('selDate');
-  sel.innerHTML = days.map(d => `<option value="${esc(d.file)}">${esc(d.date)}${d.done ? '' : '（記錄中）'}</option>`).join('') + '<option value="sample">範例資料（假的）</option>';
+  days = days.slice(0, 5);      // 最近 5 個交易日，最新的在最左邊
   const want = hotData?.file;
-  if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
-  await loadDay(sel.value);
+  await loadDay(days.some(d => d.file === want) ? want : days[0]?.file || 'sample');
+}
+function renderDates() {
+  const wd = '日一二三四五六';
+  $('dateSeg').innerHTML = (days.length ? days : [{file: 'sample'}]).map(d => {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d.date || '');
+    const t = m ? `${m[2]}/${m[3]}<small>週${wd[new Date(+m[1], m[2] - 1, +m[3]).getDay()]}${d.done ? '' : '・記錄中'}</small>` : '範例資料';
+    return `<button type="button" data-file="${esc(d.file)}" aria-pressed="${d.file === day?.file}">${t}</button>`;
+  }).join('');
 }
 async function loadDay(file) {
   if (file === 'sample') day = makeSample();
   else {
     $('cnote').textContent = '讀取資料中…';
     try { const r = await fetch('data/' + file, {cache: 'no-store'}); day = await r.json(); day.file = file; }
-    catch (e) { $('cnote').textContent = '這一天的資料讀不到，先改用範例資料。'; day = makeSample(); $('selDate').value = 'sample'; }
+    catch (e) { $('cnote').textContent = '這一天的資料讀不到，先改用範例資料。'; day = makeSample(); file = 'sample'; }
   }
   day.file = file;
+  renderDates();
   $('sampleTag').hidden = !day.sample;
   fillStocks();
   const want = hotData?.code;
@@ -623,8 +633,8 @@ function renderBook(P) {
     $('bookTime').textContent = '這一天沒有五檔資料';
     setHTML($('book'), '<tr><td class="empty" style="text-align:left">這一天是事後補的資料，五檔只有盤中當下抓得到，所以這裡是空的。市價單照常可以用；要掛限價單，請在下面「下單」選「限價」自己輸入價格。</td></tr>'); return;
   }
-  $('bookTime').textContent = q ? `${MINS[Math.min(i, NMIN) - 1]} 那一分鐘最後一刻` : '第一分鐘結束後出現';
-  if (!q) { setHTML($('book'), '<tr><td class="empty">還沒開盤</td></tr>'); return; }
+  $('bookTime').textContent = q ? `${MINS[Math.min(i, NMIN) - 1]} 那一分鐘最後一刻` : i < 1 ? '第一分鐘結束後出現' : '這個時段沒有錄到';
+  if (!q) { setHTML($('book'), `<tr><td class="empty" style="text-align:left">${i < 1 ? '還沒開盤' : '這個時段沒有錄到五檔，市價單照常可以用。'}</td></tr>`); return; }
   const bp = q.slice(0, 5), bv = q.slice(5, 10), ap = q.slice(10, 15), av = q.slice(15, 20);
   const mx = Math.max(1, ...bv.filter(Boolean), ...av.filter(Boolean));
   const c = p => p == null || !stk.y ? '' : cls(p - stk.y);
@@ -986,9 +996,10 @@ $('selStk').addEventListener('change', e => {
   const code = e.target.value, go = () => { play(false); pickStock(code); };
   if (busy() && S.pos < NMIN) { e.target.value = stk.code; ask('換股票會結束這一輪練習（已成交的紀錄會留在雲端）。確定嗎？', () => { $('selStk').value = code; go(); }); } else go();
 });
-$('selDate').addEventListener('change', e => {
-  const f = e.target.value, prev = day.file, go = () => { play(false); loadDay(f); };
-  if (busy() && S.pos < NMIN) { e.target.value = prev; ask('換日期會結束這一輪練習（已成交的紀錄會留在雲端）。確定嗎？', () => { $('selDate').value = f; go(); }); } else go();
+$('dateSeg').addEventListener('click', e => {
+  const f = e.target.closest('button')?.dataset.file; if (!f || f === day.file) return;
+  const go = () => { play(false); loadDay(f); };
+  busy() && S.pos < NMIN ? ask('換日期會結束這一輪練習（已成交的紀錄會留在雲端）。確定嗎？', go) : go();
 });
 $('recBox').addEventListener('click', e => {
   const b = e.target.closest('[data-del]');
